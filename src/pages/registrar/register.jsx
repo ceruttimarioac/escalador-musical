@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { APIGERENCIADOR } from '../../config-web'
+import { encryptPassword } from '../../crypto-password'
 import './registrar.css'
 
 const INITIAL_ADMIN_EMAIL = 'marioruler7@gmail.com'
@@ -37,12 +38,13 @@ function Registrar() {
     setError(null)
 
     try {
+      const encryptedPassword = await encryptPassword(password)
       const response = await fetch(`http://${APIGERENCIADOR}/registrar`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email,
-          password,
+          encryptedPassword,
           emp_nome: companyName.trim(),
           emp_tipo_documento: documentType,
           emp_cnpj_cpf: document.replace(/\D/g, '')

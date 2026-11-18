@@ -1,5 +1,9 @@
 import fastify from 'fastify'
 import cors from '@fastify/cors'
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { 
   ADDRESS_WEB, ADDRESS_API, PORT_API, 
   ADDRESS_APIGERENCIADOR, ADDRESS_APIIA, 
@@ -12,6 +16,11 @@ const app = fastify({ logger: false });
 const API_REGISTRADOR_URL = process.env.API_REGISTRADOR_URL || `http://${ADDRESS_APIGERENCIADOR}`;
 const API_IA_URL = process.env.API_IA_URL || `http://${ADDRESS_APIIA}`;
 const INITIAL_ADMIN_EMAIL = 'marioruler7@gmail.com'
+const currentDirectory = path.dirname(fileURLToPath(import.meta.url))
+const privateKeyPath = path.join(currentDirectory, 'keys', 'private.pem')
+const publicKeyPath = path.join(currentDirectory, 'keys', 'public.pem')
+const privateKey = fs.readFileSync(privateKeyPath, 'utf8')
+const publicKey = fs.readFileSync(publicKeyPath, 'utf8')
 
 
 // ------------------------------------------
@@ -77,6 +86,24 @@ async function enviarRedefinicaoSenha(email) {
 
 function isValidEmail(value) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && value.length <= 254
+}
+
+function decryptPassword(encryptedPassword) {
+  if (typeof encryptedPassword !== 'string' || !encryptedPassword) {
+    throw new Error('Senha criptografada não informada')
+  }
+  const encrypted = Buffer.from(encryptedPassword, 'base64')
+  if (encrypted.length === 0) {
+    throw new Error('Senha criptografada inválida')
+  }
+  return crypto.privateDecrypt(
+    {
+      key: privateKey,
+      padding: crypto.constants.RSA_PKCS1_OAEP_PADDING,
+      oaepHash: 'sha256'
+    },
+    encrypted
+  ).toString('utf8')
 }
 
 async function consultarRegistrador(path, options) {
@@ -173,10 +200,21 @@ await app.register(cors, {
   methods: ['GET', 'HEAD', 'POST', 'PUT', 'OPTIONS']
 })
 
+app.get('/chave-publica', async () => ({
+  success: true,
+  publicKey
+}))
+
 app.post('/login', async (request, reply) => {
   try {
     const email = String(request.body?.email || '').trim().toLowerCase()
-    const password = request.body?.password
+    let password
+    try {
+      password = decryptPassword(request.body?.encryptedPassword)
+    } catch (error) {
+      reply.code(400)
+      return { success: false, message: 'Senha criptografada inválida' }
+    }
     if (!email || typeof password !== 'string') {
       reply.code(400)
       return { success: false, message: 'Informe email e senha' }
@@ -388,7 +426,13 @@ app.post('/consultausuario/:userCod/redefinirsenha', async (request, reply) => {
 app.post('/registrar', async (request, reply) => {
   try {
     const email = String(request.body?.email || '').trim().toLowerCase()
-    const password = request.body?.password
+    let password
+    try {
+      password = decryptPassword(request.body?.encryptedPassword)
+    } catch (error) {
+      reply.code(400)
+      return { success: false, message: 'Senha criptografada inválida' }
+    }
     const companyName = String(request.body?.emp_nome || '').trim()
     const documentType = String(request.body?.emp_tipo_documento || '').trim().toUpperCase()
     const document = typeof request.body?.emp_cnpj_cpf === 'string'
@@ -734,7 +778,14 @@ app.post('/cadastrarusuario', async (request, reply) => {
   const userId = await obterUidAutenticado(request, reply)
   if (!userId) return respostaAutenticacao(request)
 
-  const { nome, email, password, ativo = 'S', func_cod: funcCod } = request.body || {}
+  const { nome, email, ativo = 'S', func_cod: funcCod } = request.body || {}
+  let password
+  try {
+    password = decryptPassword(request.body?.encryptedPassword)
+  } catch (error) {
+    reply.code(400)
+    return { success: false, message: 'Senha criptografada inválida' }
+  }
   const userNome = String(nome || '').trim()
   const userEmail = typeof email === 'string' ? email.trim().toLowerCase() : ''
   const functionCode = Number(funcCod)

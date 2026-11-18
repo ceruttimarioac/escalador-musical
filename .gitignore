@@ -28,3 +28,4 @@ dist-ssr
 ApiGerenciador/config-apigerenciador.js
 ApiIa/config-apiia.js
 ApiRegistrador/config-apiregistrador.js
+ApiGerenciador/keys/private.pem

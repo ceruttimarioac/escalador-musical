@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { APIGERENCIADOR } from '../../config-web'
+import { encryptPassword } from '../../crypto-password'
 import '../autenticacao.css'
 
 function Login() {
@@ -20,13 +21,14 @@ function Login() {
     setNotice('')
 
     try {
+      const encryptedPassword = await encryptPassword(password)
       // Envia a requisição de login para o servidor
       const response = await fetch('http://' + APIGERENCIADOR + '/login', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({ email, password })
+        body: JSON.stringify({ email, encryptedPassword })
       })
 
       // aguarda a resposta do servidor

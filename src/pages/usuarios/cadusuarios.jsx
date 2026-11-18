@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { APIGERENCIADOR } from '../../config-web'
+import { encryptPassword } from '../../crypto-password'
 import CadFuncoes from '../funcoes/cadfuncoes.jsx'
 import './cadusuarios.css'
 
@@ -133,6 +134,7 @@ function CadUsuarios() {
 
     setSaving(true)
     try {
+      const encryptedPassword = hasCodigo ? undefined : await encryptPassword(password)
       const response = await fetch(
         hasCodigo
           ? `http://${APIGERENCIADOR}/consultausuario/${encodeURIComponent(codigo)}`
@@ -145,7 +147,7 @@ function CadUsuarios() {
         },
         body: JSON.stringify(hasCodigo
           ? { user_nome: nome.trim(), ativo: ativo ? 'S' : 'N', func_cod: funcao.func_cod, indisponibilidades }
-          : { nome: nome.trim(), email: email.trim(), password, ativo: ativo ? 'S' : 'N', func_cod: funcao.func_cod })
+          : { nome: nome.trim(), email: email.trim(), encryptedPassword, ativo: ativo ? 'S' : 'N', func_cod: funcao.func_cod })
         },
       )
       const data = await response.json()
