@@ -35,7 +35,7 @@ docker compose ps
 docker compose logs -f postgres
 ```
 
-O Compose cria o banco `gerenciador_escalas`, com usuário `escalas`, e executa os scripts SQL de `database/init` na primeira inicialização do volume. Quando o log indicar que o servidor está pronto para aceitar conexões, o banco pode ser usado. Para sair da visualização dos logs, pressione `Ctrl+C`; isso não para o container.
+O Compose cria o banco `escalador_musical`, com usuário `escalas`, e executa os scripts SQL de `database/init` na primeira inicialização do volume. Quando o log indicar que o servidor está pronto para aceitar conexões, o banco pode ser usado. Para sair da visualização dos logs, pressione `Ctrl+C`; isso não para o container.
 
 Para parar o serviço sem apagar os dados:
 
@@ -58,7 +58,7 @@ export const IP_DB = '127.0.0.1'
 export const PORT_DB = 5433
 export const USER_DB = 'escalas'
 export const PASSWORD_DB = 'escalas_dev_123'
-export const DATABASE_DB = 'gerenciador_escalas'
+export const DATABASE_DB = 'escalador_musical'
 ```
 
 Mantenha as demais configurações locais desse arquivo, como endereço e porta da API. O mapeamento `127.0.0.1:5433:5432` significa que a conexão do computador usa a porta `5433`; a porta interna do PostgreSQL no container continua sendo `5432`.
@@ -89,7 +89,19 @@ docker volume rm gerenciador-escalas_postgres_data
 docker compose up -d postgres
 ```
 
-O script `database/init/001_schema.sql` será executado novamente na criação do volume vazio. Não é necessário remover o volume para iniciar ou parar normalmente o banco.
+Os scripts `database/init/001_schema.sql`, `database/init/002_admin_seed.sql` e `database/init/003_usuario_ativo.sql` serão executados novamente na criação do volume vazio. Para um banco existente, aplique a migração uma vez sem remover o volume:
+
+```powershell
+docker compose exec -T postgres psql -U escalas -d escalador_musical -f /docker-entrypoint-initdb.d/003_usuario_ativo.sql
+```
+
+A migração adiciona a flag `ATIVO` e mantém os usuários atuais ativos. Não é necessário remover o volume para iniciar ou parar normalmente o banco.
+
+### Contas, cadastro e validade de acesso
+
+O banco inicializa a empresa `EMP_ID=1` com o documento de zeros e cria o usuário administrativo `marioruler7@gmail.com` com `ADM=true`. A conta precisa ter o email verificado no Firebase antes do primeiro login administrativo. Nenhum cadastro público recebe `ADM` automaticamente.
+
+O cadastro de uma empresa salva nome, email e CPF/CNPJ, sem preencher `DT_LIBERADO`, então ela começa sem validade de acesso. Um administrador define em `DT_LIBERADO` o último dia em que a empresa pode usar o sistema. Essa data é inclusiva: o acesso é permitido até o fim do próprio dia e bloqueado a partir do dia seguinte. Uma data vazia mantém a empresa sem validade. Contas sem `ADM` são bloqueadas quando a validade não está definida ou já expirou; contas `ADM` mantêm acesso completo para administrar a plataforma e as empresas. O email precisa ser único entre todas as contas, sem diferença entre maiúsculas e minúsculas; essa validação é feita pelos serviços da aplicação, sem mudança no esquema do banco. A tela de Administração permite pesquisar empresas e alterar a validade ou o perfil ADM de outros usuários. Colaboradores podem ser marcados como ativos (`S`) ou inativos (`N`); contas inativas não podem entrar nem acessar rotas protegidas. O login e o cadastro de colaboradores também permitem solicitar ao Firebase um email de redefinição de senha.
 
 ## Instalar dependências e executar a aplicação
 

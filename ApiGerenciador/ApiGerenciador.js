@@ -11,69 +11,73 @@ const app = fastify({ logger: false });
 // instancia as variáveis de ambiente para as URLs das APIs
 const API_REGISTRADOR_URL = process.env.API_REGISTRADOR_URL || `http://${ADDRESS_APIGERENCIADOR}`;
 const API_IA_URL = process.env.API_IA_URL || `http://${ADDRESS_APIIA}`;
+const INITIAL_ADMIN_EMAIL = 'marioruler7@gmail.com'
 
 
 // ------------------------------------------
 // funções
 
 
-// Consulta o Firebase usando o token e retorna o ID do usuário ou false.
-async function obterUserIdfirebase(token) {
-  // Se o token não foi informado, encerra a função.
-  if (!token) {
-    return false;
-  }
-
-  try {
-    // Endereço da API do Firebase que consulta o usuário pelo token.
-    const url = `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${KEY_FIREBASE_API}`;
-
-    // Envia o token para o Firebase.
-    const resposta = await fetch(url, {
-      method: 'POST',
-
-      // Informa que o corpo da requisição está no formato JSON.
-      headers: {
-        'Content-Type': 'application/json'
-      },
-
-      // Converte o objeto com o token para uma string JSON.
-      body: JSON.stringify({
-        idToken: token
-      })
-    });
-
-    // Lê o conteúdo da resposta e converte para um objeto JavaScript.
-    const dados = await resposta.json();
-
-    if (!resposta.ok) {
-
-      // Não foi possível obter um usuário válido.
-      return false;
-    }
-
-    // Pega o primeiro usuário da lista.
-    // O ?. evita um erro caso a propriedade "users" não exista.
-    const usuario = dados.users?.[0];
-
-    // Se nenhum usuário foi retornado, encerra a função.
-    if (!usuario) {
-      return false;
-    }
-
-    // O campo localId contém o identificador do usuário no Firebase.
-    const userId = usuario.localId;
-
-    // Retorna o identificador ou false se ele estiver ausente ou vazio.
-    return userId || false;
-
-  } catch {
-    // Indica que não foi possível obter o identificador do usuário.
-    return false;
-  }
+async function consultarUsuarioFirebase(token) {
+  if (!token) return null
+  const url = `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${KEY_FIREBASE_API}`;
+  const resposta = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      idToken: token
+    })
+  });
+  const dados = await resposta.json();
+  return resposta.ok ? dados.users?.[0] || null : null
 }
 
+async function obterUserIdfirebase(token) {
+  const usuario = await consultarUsuarioFirebase(token)
+  return usuario?.localId || false
+}
 
+async function criarContaFirebase(email, password) {
+  const response = await fetch(
+    `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${KEY_FIREBASE_API}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password, returnSecureToken: true })
+    }
+  )
+  const data = await response.json()
+  return { response, data }
+}
+
+async function enviarVerificacaoEmail(token) {
+  const response = await fetch(
+    `https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${KEY_FIREBASE_API}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ requestType: 'VERIFY_EMAIL', idToken: token })
+    }
+  )
+  return response.ok
+}
+
+async function enviarRedefinicaoSenha(email) {
+  return fetch(
+    `https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${KEY_FIREBASE_API}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ requestType: 'PASSWORD_RESET', email })
+    }
+  )
+}
+
+function isValidEmail(value) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && value.length <= 254
+}
 
 async function consultarRegistrador(path, options) {
   const response = await fetch(`${API_REGISTRADOR_URL}${path}`, options)
@@ -81,19 +85,87 @@ async function consultarRegistrador(path, options) {
   return { response, data }
 }
 
-async function obterUidAutenticado(request, reply) {
+function isValidAvisoDate(value) {
+  const date = typeof value === 'string' ? value.trim() : ''
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false
+  const parsedDate = new Date(`${date}T00:00:00.000Z`)
+  return Number.isFinite(parsedDate.getTime()) &&
+    parsedDate.toISOString().slice(0, 10) === date
+}
+
+async function obterUidAutenticado(request, reply, { adminOnly = false } = {}) {
   const authorization = request.headers.authorization || ''
   const token = authorization.startsWith('Bearer ')
     ? authorization.slice('Bearer '.length)
     : ''
-  const userId = await obterUserIdfirebase(token)
+  let userId
+  try {
+    userId = await obterUserIdfirebase(token)
+  } catch (error) {
+    app.log.error(error)
+    reply.code(503)
+    request.authFailure = { success: false, code: 'FIREBASE_UNAVAILABLE', message: 'Não foi possível validar a sessão' }
+    return null
+  }
 
   if (!userId) {
     reply.code(401)
+    request.authFailure = { success: false, code: 'UNAUTHENTICATED', message: 'Sessão do usuário expirada' }
+    return null
+  }
+
+  try {
+    const query = new URLSearchParams({ userId })
+    const { response, data } = await consultarRegistrador(`/contextousuario?${query}`)
+    if (!response.ok) {
+      reply.code(response.status === 404 ? 401 : 503)
+      request.authFailure = {
+        success: false,
+        code: response.status === 404 ? 'USER_NOT_REGISTERED' : 'AUTH_CONTEXT_UNAVAILABLE',
+        message: data.message || 'Não foi possível validar o usuário'
+      }
+      return null
+    }
+    if (data.ativo !== 'S') {
+      reply.code(403)
+      request.authFailure = {
+        success: false,
+        code: 'USER_INACTIVE',
+        message: 'Esta conta está inativa. Entre em contato com o administrador da empresa.'
+      }
+      return null
+    }
+    if (adminOnly && !data.adm) {
+      reply.code(403)
+      request.authFailure = { success: false, code: 'ADMIN_REQUIRED', message: 'Acesso restrito a administradores' }
+      return null
+    }
+    if (!data.adm && !data.liberado) {
+      reply.code(403)
+      request.authFailure = {
+        success: false,
+        code: 'COMPANY_NOT_RELEASED',
+        message: 'A validade de acesso da empresa expirou ou ainda não foi definida. Entre em contato com um administrador.'
+      }
+      return null
+    }
+    request.userContext = data
+  } catch (error) {
+    app.log.error(error)
+    reply.code(503)
+    request.authFailure = { success: false, code: 'AUTH_CONTEXT_UNAVAILABLE', message: 'Não foi possível validar a liberação da empresa' }
     return null
   }
 
   return userId
+}
+
+function respostaAutenticacao(request) {
+  return request.authFailure || {
+    success: false,
+    code: 'UNAUTHENTICATED',
+    message: 'Sessão do usuário expirada'
+  }
 }
 
 await app.register(cors, {
@@ -103,7 +175,12 @@ await app.register(cors, {
 
 app.post('/login', async (request, reply) => {
   try {
-    const { email, password } = request.body;
+    const email = String(request.body?.email || '').trim().toLowerCase()
+    const password = request.body?.password
+    if (!email || typeof password !== 'string') {
+      reply.code(400)
+      return { success: false, message: 'Informe email e senha' }
+    }
 
     const response = await fetch(
       `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${KEY_FIREBASE_API}`,
@@ -113,7 +190,7 @@ app.post('/login', async (request, reply) => {
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-          email: email,
+          email,
           password: password,
           returnSecureToken: true
         })
@@ -123,10 +200,40 @@ app.post('/login', async (request, reply) => {
     const data = await response.json();
 
     if (!response.ok) {
+      reply.code(401)
       return {
         success: false,
         message: data.error?.message
       };
+    }
+
+    if (email === INITIAL_ADMIN_EMAIL) {
+      const firebaseUser = await consultarUsuarioFirebase(data.idToken)
+      if (!firebaseUser || firebaseUser.localId !== data.localId ||
+          String(firebaseUser.email || '').toLowerCase() !== INITIAL_ADMIN_EMAIL) {
+        reply.code(503)
+        return { success: false, message: 'Não foi possível validar a conta administrativa' }
+      }
+      if (!firebaseUser.emailVerified) {
+        const verificationSent = await enviarVerificacaoEmail(data.idToken)
+        reply.code(403)
+        return {
+          success: false,
+          code: 'ADMIN_EMAIL_NOT_VERIFIED',
+          message: verificationSent
+            ? 'Verifique o email da conta administrativa antes de entrar. Enviamos um novo link.'
+            : 'A conta administrativa precisa ter o email verificado antes de entrar.'
+        }
+      }
+      const { response: linkResponse, data: linkData } = await consultarRegistrador('/vincularadmin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: data.localId, email: INITIAL_ADMIN_EMAIL })
+      })
+      if (!linkResponse.ok) {
+        reply.code(linkResponse.status)
+        return { success: false, message: linkData.message || 'Não foi possível vincular o administrador inicial' }
+      }
     }
 
     const query = new URLSearchParams({ userId: data.localId })
@@ -136,41 +243,69 @@ app.post('/login', async (request, reply) => {
 
     if (!contextResponse.ok) {
       if (contextResponse.status === 404) {
-        reply.code(404)
+        reply.code(403)
         return {
           success: false,
           code: 'USER_NOT_REGISTERED',
-          message: 'Sua conta ainda não está vinculada a uma empresa',
-          token: data.idToken,
-          expiresIn: data.expiresIn,
-          email: data.email || email
+          message: 'Sua conta ainda não está vinculada a uma empresa. Conclua o cadastro antes de entrar.'
         }
       }
-      reply.code(contextResponse.status === 404 ? 403 : 503)
+      reply.code(503)
       return {
         success: false,
         message: userContext.message || 'Não foi possível carregar os dados do usuário'
       }
     }
 
+    if (userContext.ativo !== 'S') {
+      reply.code(403)
+      return {
+        success: false,
+        code: 'USER_INACTIVE',
+        message: 'Esta conta está inativa. Entre em contato com o administrador da empresa.'
+      }
+    }
+
+    if (!userContext.adm && !userContext.liberado) {
+      reply.code(403)
+      return {
+        success: false,
+        code: 'COMPANY_NOT_RELEASED',
+        message: 'A validade de acesso da empresa expirou ou ainda não foi definida. Entre em contato com um administrador.'
+      }
+    }
+
+    const { response: emailResponse, data: emailData } = await consultarRegistrador('/atualizaremailusuario', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: data.localId, email: data.email || email })
+    })
+    if (!emailResponse.ok) {
+      reply.code(emailResponse.status)
+      return { success: false, message: emailData.message || 'Não foi possível atualizar o email do usuário' }
+    }
+
     return {
       success: true,
       token: data.idToken,
-      expiresIn: data.expiresIn
+      expiresIn: data.expiresIn,
+      adm: Boolean(userContext.adm)
     };
 
   } catch (error) {
+    app.log.error(error)
+    reply.code(503)
     return {
       success: false,
-      message: error.message
-    };
+      message: 'Não foi possível concluir o login'
+    }
   }
 });
 
 app.get('/contexto', async (request, reply) => {
   try {
     const userId = await obterUidAutenticado(request, reply)
-    if (!userId) return { success: false, message: 'Sessão do usuário expirada' }
+    if (!userId) return respostaAutenticacao(request)
 
     const query = new URLSearchParams({ userId })
     const { response, data } = await consultarRegistrador(`/contextousuario?${query}`)
@@ -182,88 +317,242 @@ app.get('/contexto', async (request, reply) => {
   }
 })
 
-app.post('/admin/empresa', async (request, reply) => {
+app.post('/recuperar-senha', async (request, reply) => {
+  const email = String(request.body?.email || '').trim().toLowerCase()
+  if (!isValidEmail(email)) {
+    reply.code(400)
+    return { success: false, message: 'Informe um email válido' }
+  }
+
+  try {
+    const response = await enviarRedefinicaoSenha(email)
+    const data = await response.json()
+    if (!response.ok && data.error?.message !== 'EMAIL_NOT_FOUND') {
+      app.log.error({ code: data.error?.message }, 'Falha ao solicitar redefinição de senha no Firebase')
+      reply.code(503)
+      return { success: false, message: 'Não foi possível solicitar a redefinição de senha' }
+    }
+    return {
+      success: true,
+      message: 'Se o email estiver cadastrado, o Firebase enviará instruções para redefinir a senha.'
+    }
+  } catch (error) {
+    app.log.error(error)
+    reply.code(503)
+    return { success: false, message: 'Não foi possível solicitar a redefinição de senha' }
+  }
+})
+
+app.post('/consultausuario/:userCod/redefinirsenha', async (request, reply) => {
   try {
     const userId = await obterUidAutenticado(request, reply)
-    if (!userId) return { success: false, message: 'Sessão do usuário expirada' }
+    if (!userId) return respostaAutenticacao(request)
 
-    const { emp_nome: empNome, emp_cnpj_cpf: empCnpjCpf, user_nome: userNome, func_desc: funcDesc } = request.body || {}
-    const companyName = String(empNome || '').trim()
-    const initialUserName = String(userNome || '').trim()
-    const initialFunction = String(funcDesc || '').trim()
-    if (!companyName || companyName.length > 120 || String(empCnpjCpf || '').length > 18 || !initialUserName || initialUserName.length > 120 || !initialFunction || initialFunction.length > 200) {
+    const userCod = Number(request.params.userCod)
+    if (!Number.isSafeInteger(userCod) || userCod < 1) {
       reply.code(400)
-      return { success: false, message: 'Informe empresa, nome do administrador e função inicial válidos' }
+      return { success: false, message: 'Código de usuário inválido' }
     }
 
-    const { response, data } = await consultarRegistrador('/bootstrapempresa', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        userId,
-        empNome: companyName,
-        empCnpjCpf: String(empCnpjCpf || '').trim(),
-        userNome: initialUserName,
-        funcDesc: initialFunction
-      })
-    })
-    reply.code(response.status)
-    return data
-  } catch {
+    const query = new URLSearchParams({ userId })
+    const { response: userResponse, data: userData } = await consultarRegistrador(
+      `/consultausuario/${userCod}?${query}`
+    )
+    if (!userResponse.ok) {
+      reply.code(userResponse.status)
+      return userData
+    }
+    if (!userData.usuario?.user_email) {
+      reply.code(404)
+      return { success: false, message: 'Não foi possível localizar o email do colaborador' }
+    }
+
+    const response = await enviarRedefinicaoSenha(userData.usuario.user_email)
+    const data = await response.json()
+    if (!response.ok && data.error?.message !== 'EMAIL_NOT_FOUND') {
+      app.log.error({ code: data.error?.message }, 'Falha ao solicitar redefinição de senha no Firebase')
+      reply.code(503)
+      return { success: false, message: 'Não foi possível enviar o email de redefinição de senha' }
+    }
+    return {
+      success: true,
+      message: `Se ${userData.usuario.user_email} estiver cadastrado no Firebase, as instruções de redefinição serão enviadas.`
+    }
+  } catch (error) {
+    app.log.error(error)
     reply.code(503)
-    return { success: false, message: 'Não foi possível configurar a empresa' }
+    return { success: false, message: 'Não foi possível enviar o email de redefinição de senha' }
   }
 })
 
 app.post('/registrar', async (request, reply) => {
   try {
+    const email = String(request.body?.email || '').trim().toLowerCase()
+    const password = request.body?.password
+    const companyName = String(request.body?.emp_nome || '').trim()
+    const documentType = String(request.body?.emp_tipo_documento || '').trim().toUpperCase()
+    const document = typeof request.body?.emp_cnpj_cpf === 'string'
+      ? request.body.emp_cnpj_cpf.replace(/\D/g, '')
+      : ''
+    const expectedLength = documentType === 'CPF' ? 11 : documentType === 'CNPJ' ? 14 : 0
 
-    const { email, password } = request.body;
-    const response = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${KEY_FIREBASE_API}`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          email: email,
-          password: password,
-          returnSecureToken: true
-        })
-      }
-    );
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      reply.code(response.status);
+    if (!email || email.length > 254 || typeof password !== 'string' || password.length < 6) {
+      reply.code(400)
       return {
         success: false,
-        message: data.error?.message
+        message: 'Informe email válido e senha com pelo menos 6 caracteres'
       };
+    }
+
+    if (email !== INITIAL_ADMIN_EMAIL &&
+        (!companyName || companyName.length > 120 || !expectedLength || document.length !== expectedLength)) {
+      reply.code(400)
+      return { success: false, message: 'Informe nome da empresa e CPF/CNPJ válidos' }
+    }
+
+    const { response, data } = await criarContaFirebase(email, password)
+    if (!response.ok) {
+      reply.code(response.status)
+      return { success: false, message: data.error?.message || 'Não foi possível criar a conta' }
+    }
+
+    if (email === INITIAL_ADMIN_EMAIL) {
+      const verificationSent = await enviarVerificacaoEmail(data.idToken)
+      if (!verificationSent) {
+        reply.code(503)
+        return { success: false, message: 'Conta criada, mas não foi possível enviar o email de verificação' }
+      }
+      return {
+        success: true,
+        requiresEmailVerification: true,
+        message: 'Verifique o email da conta administrativa antes de fazer login'
+      }
+    }
+
+    const { response: registrationResponse, data: registrationData } =
+      await consultarRegistrador('/registrar-empresa', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: data.localId,
+          email,
+          empNome: companyName,
+          empCnpjCpf: document,
+          empTipoDocumento: documentType
+        })
+      })
+    if (!registrationResponse.ok) {
+      await fetch(
+        `https://identitytoolkit.googleapis.com/v1/accounts:delete?key=${KEY_FIREBASE_API}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ idToken: data.idToken })
+        }
+      )
+      reply.code(registrationResponse.status)
+      return registrationData
     }
 
     return {
       success: true,
-      token: data.idToken,
-      firebaseUid: data.localId
+      message: 'Conta e empresa cadastradas. Aguarde a liberação para acessar o sistema.'
     };
 
   } catch (error) {
-    reply.code(500);
+    app.log.error(error)
+    reply.code(503);
     return {
       success: false,
-      message: error.message
+      message: 'Não foi possível concluir o cadastro'
     };
   }
 });
 
+app.get('/admin/empresas', async (request, reply) => {
+  try {
+    const userId = await obterUidAutenticado(request, reply, { adminOnly: true })
+    if (!userId) return respostaAutenticacao(request)
+    const query = new URLSearchParams({
+      userId,
+      q: String(request.query?.q || '').trim(),
+      status: String(request.query?.status || 'todas'),
+      data: String(request.query?.data || '')
+    })
+    const { response, data } = await consultarRegistrador(`/admin/empresas?${query}`)
+    reply.code(response.status)
+    return data
+  } catch {
+    reply.code(503)
+    return { success: false, message: 'Não foi possível consultar as empresas' }
+  }
+})
+
+app.put('/admin/empresas/:empId/liberacao', async (request, reply) => {
+  try {
+    const userId = await obterUidAutenticado(request, reply, { adminOnly: true })
+    if (!userId) return respostaAutenticacao(request)
+    const empId = Number(request.params.empId)
+    const dtLiberado = request.body?.dt_liberado
+    if (!Number.isSafeInteger(empId) || empId < 1 ||
+        (dtLiberado !== null && dtLiberado !== '' && !isValidAvisoDate(dtLiberado))) {
+      reply.code(400)
+      return { success: false, message: 'Informe uma empresa e uma data válidas' }
+    }
+    const { response, data } = await consultarRegistrador(`/admin/empresas/${empId}/liberacao`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId, dt_liberado: dtLiberado || null })
+    })
+    reply.code(response.status)
+    return data
+  } catch {
+    reply.code(503)
+    return { success: false, message: 'Não foi possível atualizar a validade de acesso da empresa' }
+  }
+})
+
+app.put('/admin/usuarios/:userCod/adm', async (request, reply) => {
+  try {
+    const userId = await obterUidAutenticado(request, reply, { adminOnly: true })
+    if (!userId) return respostaAutenticacao(request)
+    const userCod = Number(request.params.userCod)
+    const isAdmin = request.body?.adm
+    if (!Number.isSafeInteger(userCod) || userCod < 1 || typeof isAdmin !== 'boolean') {
+      reply.code(400)
+      return { success: false, message: 'Informe usuário e situação administrativa válidos' }
+    }
+    const { response, data } = await consultarRegistrador(`/admin/usuarios/${userCod}/adm`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId, adm: isAdmin })
+    })
+    reply.code(response.status)
+    return data
+  } catch {
+    reply.code(503)
+    return { success: false, message: 'Não foi possível atualizar o perfil administrativo' }
+  }
+})
+
+app.get('/resumo-home', async (request, reply) => {
+  try {
+    const userId = await obterUidAutenticado(request, reply)
+    if (!userId) return respostaAutenticacao(request)
+    const query = new URLSearchParams({ userId })
+    const { response, data } = await consultarRegistrador(`/resumo-home?${query}`)
+    reply.code(response.status)
+    return { ...data, adm: Boolean(request.userContext?.adm) }
+  } catch {
+    reply.code(503)
+    return { success: false, message: 'Não foi possível carregar as informações da Home' }
+  }
+})
 
 app.get('/consultafuncoes', async (request, reply) => {
   try {
     const userId = await obterUidAutenticado(request, reply)
-    if (!userId) return { success: false, message: 'Sessão do usuário expirada' }
+    if (!userId) return respostaAutenticacao(request)
 
     const query = new URLSearchParams({
       userId,
@@ -281,7 +570,7 @@ app.get('/consultafuncoes', async (request, reply) => {
 app.get('/consultafuncoes/:funcCod', async (request, reply) => {
   try {
     const userId = await obterUidAutenticado(request, reply)
-    if (!userId) return { success: false, message: 'Sessão do usuário expirada' }
+    if (!userId) return respostaAutenticacao(request)
 
     const funcCod = Number(request.params.funcCod)
     if (!Number.isInteger(funcCod) || funcCod < 1) {
@@ -304,7 +593,7 @@ app.get('/consultafuncoes/:funcCod', async (request, reply) => {
 app.post('/cadastrarfuncao', async (request, reply) => {
   try {
     const userId = await obterUidAutenticado(request, reply)
-    if (!userId) return { success: false, message: 'Sessão do usuário expirada' }
+    if (!userId) return respostaAutenticacao(request)
 
     const { func_desc: funcDesc } = request.body || {}
     if (!String(funcDesc || '').trim()) {
@@ -328,7 +617,7 @@ app.post('/cadastrarfuncao', async (request, reply) => {
 app.put('/consultafuncoes/:funcCod', async (request, reply) => {
   try {
     const userId = await obterUidAutenticado(request, reply)
-    if (!userId) return { success: false, message: 'Sessão do usuário expirada' }
+    if (!userId) return respostaAutenticacao(request)
 
     const funcCod = Number(request.params.funcCod)
     const funcDesc = String(request.body?.func_desc || '').trim()
@@ -350,17 +639,112 @@ app.put('/consultafuncoes/:funcCod', async (request, reply) => {
   }
 })
 
+app.get('/avisos', async (request, reply) => {
+  try {
+    const userId = await obterUidAutenticado(request, reply)
+    if (!userId) return respostaAutenticacao(request)
+
+    const query = new URLSearchParams({
+      userId,
+      q: request.query?.q || ''
+    })
+    const { response, data } = await consultarRegistrador(`/avisos?${query}`)
+    reply.code(response.status)
+    return data
+  } catch {
+    reply.code(503)
+    return { success: false, message: 'Não foi possível consultar os avisos' }
+  }
+})
+
+app.get('/avisos/:avisoId', async (request, reply) => {
+  try {
+    const userId = await obterUidAutenticado(request, reply)
+    if (!userId) return respostaAutenticacao(request)
+
+    const avisoId = Number(request.params.avisoId)
+    if (!Number.isSafeInteger(avisoId) || avisoId < 1) {
+      reply.code(400)
+      return { success: false, message: 'Código de aviso inválido' }
+    }
+
+    const query = new URLSearchParams({ userId })
+    const { response, data } = await consultarRegistrador(`/avisos/${avisoId}?${query}`)
+    reply.code(response.status)
+    return data
+  } catch {
+    reply.code(503)
+    return { success: false, message: 'Não foi possível consultar o aviso' }
+  }
+})
+
+app.post('/avisos', async (request, reply) => {
+  try {
+    const userId = await obterUidAutenticado(request, reply)
+    if (!userId) return respostaAutenticacao(request)
+
+    const avisoText = String(request.body?.aviso_text || '').trim()
+    const dtAviso = String(request.body?.dt_aviso || '').trim()
+    if (!avisoText || avisoText.length > 200 || !isValidAvisoDate(dtAviso)) {
+      reply.code(400)
+      return { success: false, message: 'Informe uma data e uma descrição válida para o aviso' }
+    }
+
+    const { response, data } = await consultarRegistrador('/avisos', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId, dt_aviso: dtAviso, aviso_text: avisoText })
+    })
+    reply.code(response.status)
+    return data
+  } catch {
+    reply.code(503)
+    return { success: false, message: 'Não foi possível cadastrar o aviso' }
+  }
+})
+
+app.put('/avisos/:avisoId', async (request, reply) => {
+  try {
+    const userId = await obterUidAutenticado(request, reply)
+    if (!userId) return respostaAutenticacao(request)
+
+    const avisoId = Number(request.params.avisoId)
+    const avisoText = String(request.body?.aviso_text || '').trim()
+    const dtAviso = String(request.body?.dt_aviso || '').trim()
+    if (!Number.isSafeInteger(avisoId) || avisoId < 1 ||
+      !avisoText || avisoText.length > 200 || !isValidAvisoDate(dtAviso)) {
+      reply.code(400)
+      return { success: false, message: 'Informe código, data e descrição válidos para o aviso' }
+    }
+
+    const { response, data } = await consultarRegistrador(`/avisos/${avisoId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId, dt_aviso: dtAviso, aviso_text: avisoText })
+    })
+    reply.code(response.status)
+    return data
+  } catch {
+    reply.code(503)
+    return { success: false, message: 'Não foi possível atualizar o aviso' }
+  }
+})
+
 app.post('/cadastrarusuario', async (request, reply) => {
   const userId = await obterUidAutenticado(request, reply)
-  if (!userId) return { success: false, message: 'Sessão do usuário expirada' }
+  if (!userId) return respostaAutenticacao(request)
 
-  const { nome, email, password, func_cod: funcCod } = request.body || {}
+  const { nome, email, password, ativo = 'S', func_cod: funcCod } = request.body || {}
   const userNome = String(nome || '').trim()
-  const userEmail = typeof email === 'string' ? email.trim() : ''
+  const userEmail = typeof email === 'string' ? email.trim().toLowerCase() : ''
   const functionCode = Number(funcCod)
-  if (!userNome || userNome.length > 120 || !userEmail || userEmail.length > 254 || typeof password !== 'string' || password.length < 6 || !Number.isInteger(functionCode) || functionCode < 1) {
+  if (!userNome || userNome.length > 120 || !userEmail || userEmail.length > 254 || typeof password !== 'string' || password.length < 6 || !['S', 'N'].includes(ativo) || !Number.isInteger(functionCode) || functionCode < 1) {
     reply.code(400)
     return { success: false, message: 'Informe nome, email, senha e uma função válida' }
+  }
+  if (userEmail === INITIAL_ADMIN_EMAIL) {
+    reply.code(409)
+    return { success: false, message: 'O email do administrador inicial é reservado' }
   }
 
   try {
@@ -373,15 +757,11 @@ app.post('/cadastrarusuario', async (request, reply) => {
       return userContext
     }
 
-    const firebaseResponse = await app.inject({
-      method: 'POST',
-      url: '/registrar',
-      payload: { email: userEmail, password }
-    })
-    const firebaseData = firebaseResponse.json()
-    if (firebaseResponse.statusCode >= 400 || !firebaseData.success) {
-      reply.code(firebaseResponse.statusCode)
-      return firebaseData
+    const { response: firebaseResponse, data: firebaseData } =
+      await criarContaFirebase(userEmail, password)
+    if (!firebaseResponse.ok) {
+      reply.code(firebaseResponse.status)
+      return { success: false, message: firebaseData.error?.message || 'Não foi possível criar o usuário' }
     }
 
     const registration = await consultarRegistrador('/cadastrarusuario', {
@@ -389,14 +769,16 @@ app.post('/cadastrarusuario', async (request, reply) => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         userId,
-        firebaseUid: firebaseData.firebaseUid,
+        firebaseUid: firebaseData.localId,
+        userEmail,
         userNome,
+        ativo,
         funcCod: functionCode
       })
     })
 
     if (!registration.response.ok) {
-      await fetch(
+      const deleteResponse = await fetch(
         `https://identitytoolkit.googleapis.com/v1/accounts:delete?key=${KEY_FIREBASE_API}`,
         {
           method: 'POST',
@@ -404,12 +786,14 @@ app.post('/cadastrarusuario', async (request, reply) => {
           body: JSON.stringify({ idToken: firebaseData.token })
         }
       )
+      if (!deleteResponse.ok) app.log.error('Falha ao remover usuário Firebase após erro no cadastro local')
       reply.code(registration.response.status)
       return registration.data
     }
 
     return { success: true, ...registration.data }
-  } catch {
+  } catch (error) {
+    app.log.error(error)
     reply.code(503)
     return { success: false, message: 'Não foi possível cadastrar o usuário' }
   }
@@ -417,47 +801,25 @@ app.post('/cadastrarusuario', async (request, reply) => {
 
 
 app.get('/consultausuario', async (request, reply) => {
-  
-  // Recebe o token do cabeçalho Authorization
-  const authorization = request.headers.authorization || '';
-  
-  // Remove o prefixo "Bearer " do token, se presente
-  const token = authorization.startsWith('Bearer ')
-    ? authorization.slice('Bearer '.length)
-    : '';
-
-  // Se não houver token, retorna 401 Unauthorized
   try {
-    const userId = await obterUserId(token);
+    const userId = await obterUidAutenticado(request, reply)
     if (!userId) {
-      reply.code(401);
-      return { success: false, message: 'Sessão do usuario expirada' };
+      return respostaAutenticacao(request)
     }
 
-    // Adiciona o userId como parâmetro de consulta para a API registradora
     const query = new URLSearchParams({
       q: request.query.q || request.query.textopesquisado || '',
       userId
     });
-
-    // Monta a requisição para a API registradora
-    const registradorResponse = await fetch(
-      `${API_REGISTRADOR_URL}/consultausuario?${query}`,
-    );
-
-    // Retorna a resposta da API registradora para o cliente
-    const registradorData = await registradorResponse.json();
-    
-    // Define o status da resposta com base no status da API registradora
-    reply.code(registradorResponse.status);
-
-    // Retorna os dados da API registradora para o cliente
-    return registradorData;
-  } catch {
+    const { response, data } = await consultarRegistrador(`/consultausuario?${query}`)
+    reply.code(response.status)
+    return data
+  } catch (error) {
+    app.log.error(error)
     reply.code(503);
     return {
       success: false,
-      message: 'Não foi possível validar o token ou consultar a API registradora'
+      message: 'Não foi possível consultar os usuários'
     };
   }
 });
@@ -465,7 +827,7 @@ app.get('/consultausuario', async (request, reply) => {
 app.get('/consultausuario/:userCod', async (request, reply) => {
   try {
     const userId = await obterUidAutenticado(request, reply)
-    if (!userId) return { success: false, message: 'Sessão do usuário expirada' }
+    if (!userId) return respostaAutenticacao(request)
 
     const userCod = Number(request.params.userCod)
     if (!Number.isInteger(userCod) || userCod < 1) {
@@ -488,14 +850,15 @@ app.get('/consultausuario/:userCod', async (request, reply) => {
 app.put('/consultausuario/:userCod', async (request, reply) => {
   try {
     const userId = await obterUidAutenticado(request, reply)
-    if (!userId) return { success: false, message: 'Sessão do usuário expirada' }
+    if (!userId) return respostaAutenticacao(request)
 
     const userCod = Number(request.params.userCod)
     const userNome = String(request.body?.user_nome || '').trim()
     const functionCode = Number(request.body?.func_cod)
-    if (!Number.isInteger(userCod) || userCod < 1 || !userNome || userNome.length > 120 || !Number.isInteger(functionCode) || functionCode < 1) {
+    const ativo = request.body?.ativo
+    if (!Number.isInteger(userCod) || userCod < 1 || !userNome || userNome.length > 120 || !['S', 'N'].includes(ativo) || !Number.isInteger(functionCode) || functionCode < 1) {
       reply.code(400)
-      return { success: false, message: 'Informe nome e função válidos' }
+      return { success: false, message: 'Informe nome, situação e função válidos' }
     }
 
     const { response, data } = await consultarRegistrador(`/atualizarusuario/${userCod}`, {
@@ -504,6 +867,7 @@ app.put('/consultausuario/:userCod', async (request, reply) => {
       body: JSON.stringify({
         userId,
         userNome,
+        ativo,
         funcCod: functionCode,
         indisponibilidades: request.body.indisponibilidades
       })
@@ -525,10 +889,7 @@ app.get('/consultarusuariosdisponiveis', async (request, reply) => {
     const userId = await obterUidAutenticado(request, reply);
 
     if (!userId) {
-      return {
-        success: false,
-        message: 'Sessão do usuário expirada'
-      };
+      return respostaAutenticacao(request)
     }
 
     const { funcCod, data } = request.query || {};
@@ -563,10 +924,7 @@ app.post('/inseriescalas', async (request, reply) => {
     const userId = await obterUidAutenticado(request, reply)
 
     if (!userId) {
-      return {
-        success: false,
-        message: 'Sessão do usuário expirada'
-      }
+      return respostaAutenticacao(request)
     }
 
     const { data, periodo, itens } = request.body || {}
@@ -639,10 +997,7 @@ app.get('/consultarescala/:escCod', async (request, reply) => {
     const userId = await obterUidAutenticado(request, reply)
 
     if (!userId) {
-      return {
-        success: false,
-        message: 'Sessão do usuário expirada'
-      }
+      return respostaAutenticacao(request)
     }
 
     const escCod = Number(request.params.escCod)
@@ -677,10 +1032,7 @@ app.put('/atualizaescalas/:escCod', async (request, reply) => {
     const userId = await obterUidAutenticado(request, reply)
 
     if (!userId) {
-      return {
-        success: false,
-        message: 'Sessão do usuário expirada'
-      }
+      return respostaAutenticacao(request)
     }
 
     const escCod = Number(request.params.escCod)
@@ -760,8 +1112,7 @@ app.post('/geraescalaia', async (request, reply) => {
   try {
     const userId = await obterUidAutenticado(request, reply)
     if (!userId) {
-      reply.code(401)
-      return { success: false, message: 'Sessão expirada.' }
+      return respostaAutenticacao(request)
     }
 
     const {
@@ -997,7 +1348,7 @@ app.get('/consultaescalas', async (request, reply) => {
   try {
 
     const userId = await obterUidAutenticado(request, reply)
-    if (!userId) return { success: false, message: 'Sessão do usuário expirada' }
+    if (!userId) return respostaAutenticacao(request)
 
     const query = new URLSearchParams({
       userId,

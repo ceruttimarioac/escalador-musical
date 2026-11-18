@@ -115,6 +115,9 @@ function ConsUsuarios() {
               >
                 <span className="cons-usuarios-code">{usuario.user_cod}</span>
                 <span className="cons-usuarios-name">{usuario.user_nome}</span>
+                <span className={`cons-usuarios-status${usuario.ativo === 'S' ? '' : ' cons-usuarios-status--inactive'}`}>
+                  {usuario.ativo === 'S' ? 'Ativo' : 'Inativo'}
+                </span>
               </button>
             ))
           ) : (

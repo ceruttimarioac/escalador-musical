@@ -11,6 +11,26 @@ const pool = new Pool({
   database: DATABASE_DB
 });
 
+const INITIAL_ADMIN_EMAIL = 'marioruler7@gmail.com'
+
+function isValidAvisoDate(value) {
+  const date = typeof value === 'string' ? value.trim() : ''
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false
+  const parsedDate = new Date(`${date}T00:00:00.000Z`)
+  return Number.isFinite(parsedDate.getTime()) &&
+    parsedDate.toISOString().slice(0, 10) === date
+}
+
+function normalizeEmail(value) {
+  return typeof value === 'string' ? value.trim().toLowerCase() : ''
+}
+
+function normalizeDocument(value, documentType) {
+  const document = typeof value === 'string' ? value.replace(/\D/g, '') : ''
+  const expectedLength = documentType === 'CPF' ? 11 : documentType === 'CNPJ' ? 14 : 0
+  return expectedLength && document.length === expectedLength ? document : ''
+}
+
 app.get('/contextousuario', async (request, reply) => {
   const userId = String(request.query.userId || '')
   if (!userId) {
@@ -20,7 +40,10 @@ app.get('/contextousuario', async (request, reply) => {
 
   try {
     const { rows } = await pool.query(
-      `SELECT U.EMP_ID, U.USER_COD, E.EMP_NOME, E.EMP_CNPJ_CPF
+      `SELECT U.EMP_ID, U.USER_COD, U.USER_NOME, U.USER_EMAIL, U.ADM, U.ATIVO,
+              E.EMP_NOME, E.EMP_CNPJ_CPF, E.EMP_TIPO_DOCUMENTO,
+              TO_CHAR(E.DT_LIBERADO, 'YYYY-MM-DD') AS DT_LIBERADO,
+              (E.DT_LIBERADO IS NOT NULL AND E.DT_LIBERADO >= CURRENT_DATE) AS LIBERADO
        FROM USUARIO U
        JOIN EMPRESA E ON E.EMP_ID = U.EMP_ID
        WHERE U.USER_FIREBASE_UID = $1
@@ -38,22 +61,38 @@ app.get('/contextousuario', async (request, reply) => {
   }
 })
 
-app.post('/bootstrapempresa', async (request, reply) => {
-  const { userId, empNome, empCnpjCpf, userNome, funcDesc } = request.body || {}
+app.post('/registrar-empresa', async (request, reply) => {
+  const { userId, email, empNome, empCnpjCpf, empTipoDocumento } = request.body || {}
+  const normalizedEmail = normalizeEmail(email)
   const companyName = String(empNome || '').trim()
-  const companyDocument = String(empCnpjCpf || '').trim()
-  const initialUserName = String(userNome || '').trim()
-  const initialFunction = String(funcDesc || '').trim()
-  if (!userId || !companyName || companyName.length > 120 || companyDocument.length > 18 || !initialUserName || initialUserName.length > 120 || !initialFunction || initialFunction.length > 200) {
+  const documentType = String(empTipoDocumento || '').trim().toUpperCase()
+  const companyDocument = normalizeDocument(empCnpjCpf, documentType)
+
+  if (!userId || userId.length > 128 ||
+      !normalizedEmail || normalizedEmail.length > 254 ||
+      normalizedEmail === INITIAL_ADMIN_EMAIL ||
+      !companyName || companyName.length > 120 ||
+      !companyDocument) {
     reply.code(400)
-    return { success: false, message: 'Dados obrigatórios da configuração inicial inválidos' }
+    return { success: false, message: 'Informe email, empresa e CPF/CNPJ válidos' }
   }
 
   let client
   try {
     client = await pool.connect()
     await client.query('BEGIN')
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`email:${normalizedEmail}`])
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [userId])
+
+    const { rows: existingEmail } = await client.query(
+      `SELECT USER_COD FROM USUARIO WHERE LOWER(USER_EMAIL) = $1 LIMIT 1`,
+      [normalizedEmail]
+    )
+    if (existingEmail.length) {
+      await client.query('ROLLBACK')
+      reply.code(409)
+      return { success: false, code: 'EMAIL_ALREADY_REGISTERED', message: 'Este email já está cadastrado em outra conta' }
+    }
 
     const { rows: existingUsers } = await client.query(
       `SELECT USER_COD FROM USUARIO WHERE USER_FIREBASE_UID = $1 LIMIT 1`,
@@ -66,42 +105,343 @@ app.post('/bootstrapempresa', async (request, reply) => {
     }
 
     const { rows: companyRows } = await client.query(
-      `INSERT INTO EMPRESA (EMP_NOME, EMP_CNPJ_CPF)
-       VALUES ($1, $2)
-       RETURNING EMP_ID, EMP_NOME, EMP_CNPJ_CPF`,
-      [companyName, companyDocument || null]
+      `INSERT INTO EMPRESA (EMP_NOME, EMP_CNPJ_CPF, EMP_TIPO_DOCUMENTO)
+       VALUES ($1, $2, $3)
+       RETURNING EMP_ID, EMP_NOME, EMP_CNPJ_CPF, EMP_TIPO_DOCUMENTO`,
+      [companyName, companyDocument, documentType]
     )
     const company = companyRows[0]
+    const userName = normalizedEmail.split('@')[0].slice(0, 120)
 
     const { rows: userRows } = await client.query(
-      `INSERT INTO USUARIO (EMP_ID, USER_NOME, USER_FIREBASE_UID)
-       VALUES ($1, $2, $3)
-       RETURNING EMP_ID, USER_COD, USER_NOME`,
-      [company.emp_id, initialUserName, userId]
+      `INSERT INTO USUARIO (EMP_ID, USER_NOME, USER_EMAIL, USER_FIREBASE_UID)
+       VALUES ($1, $2, $3, $4)
+       RETURNING EMP_ID, USER_COD, USER_NOME, USER_EMAIL, ADM`,
+      [company.emp_id, userName || 'Responsável', normalizedEmail, userId]
     )
     const user = userRows[0]
 
     const { rows: functionRows } = await client.query(
       `INSERT INTO FUNCAO (EMP_ID, FUNC_DESC)
-       VALUES ($1, $2)
-       RETURNING FUNC_COD, FUNC_DESC`,
-      [company.emp_id, initialFunction]
+       VALUES ($1, 'Administrador')
+       RETURNING FUNC_COD`,
+      [company.emp_id]
     )
-    const initialRole = functionRows[0]
-
     await client.query(
       `INSERT INTO FUNC_USER (EMP_ID, FUNC_COD, USER_COD)
        VALUES ($1, $2, $3)`,
-      [company.emp_id, initialRole.func_cod, user.user_cod]
+      [company.emp_id, functionRows[0].func_cod, user.user_cod]
     )
     await client.query('COMMIT')
-    return { success: true, empresa: company, usuario: user, funcao: initialRole }
-  } catch {
-    if (client) await client.query('ROLLBACK').catch(() => { })
-    reply.code(503)
-    return { success: false, message: 'Não foi possível criar a empresa no banco de dados' }
+    return { success: true, empresa: company, usuario: user }
+  } catch (error) {
+    if (client) await client.query('ROLLBACK').catch(() => {})
+    app.log.error(error)
+    reply.code(error.code === '23505' ? 409 : 503)
+    return {
+      success: false,
+      message: error.code === '23505'
+        ? 'Este email já está vinculado a uma empresa'
+        : 'Não foi possível criar a empresa no banco de dados'
+    }
   } finally {
     client?.release()
+  }
+})
+
+app.post('/vincularadmin', async (request, reply) => {
+  const userId = String(request.body?.userId || '')
+  const email = normalizeEmail(request.body?.email)
+  if (!userId || email !== INITIAL_ADMIN_EMAIL) {
+    reply.code(400)
+    return { success: false, message: 'Dados da conta administrativa inválidos' }
+  }
+
+  try {
+    const { rows } = await pool.query(
+      `UPDATE USUARIO
+       SET USER_FIREBASE_UID = $1
+       WHERE LOWER(USER_EMAIL) = $2
+         AND ADM = TRUE
+         AND (USER_FIREBASE_UID IS NULL OR USER_FIREBASE_UID = $1)
+       RETURNING USER_COD`,
+      [userId, email]
+    )
+    if (!rows.length) {
+      const { rows: existingRows } = await pool.query(
+        `SELECT USER_COD FROM USUARIO
+         WHERE LOWER(USER_EMAIL) = $1 AND USER_FIREBASE_UID = $2 AND ADM = TRUE
+         LIMIT 1`,
+        [email, userId]
+      )
+      if (!existingRows.length) {
+        reply.code(409)
+        return { success: false, message: 'A conta administrativa já está vinculada a outra identidade' }
+      }
+    }
+    return { success: true }
+  } catch (error) {
+    app.log.error(error)
+    reply.code(error.code === '23505' ? 409 : 503)
+    return {
+      success: false,
+      message: error.code === '23505'
+        ? 'A identidade Firebase já está vinculada a outro usuário'
+        : 'Não foi possível vincular a conta administrativa'
+    }
+  }
+})
+
+app.post('/atualizaremailusuario', async (request, reply) => {
+  const userId = String(request.body?.userId || '')
+  const email = normalizeEmail(request.body?.email)
+  if (!userId || !email || email.length > 254) {
+    reply.code(400)
+    return { success: false, message: 'Identidade e email válidos são obrigatórios' }
+  }
+
+  let client
+  try {
+    client = await pool.connect()
+    await client.query('BEGIN')
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`email:${email}`])
+
+    const { rows: userRows } = await client.query(
+      `SELECT USER_COD FROM USUARIO WHERE USER_FIREBASE_UID = $1 LIMIT 1`,
+      [userId]
+    )
+    if (!userRows.length) {
+      await client.query('ROLLBACK')
+      reply.code(404)
+      return { success: false, message: 'Usuário não vinculado a uma empresa' }
+    }
+
+    const userCod = userRows[0].user_cod
+    const { rows: existingEmail } = await client.query(
+      `SELECT USER_COD FROM USUARIO
+       WHERE LOWER(USER_EMAIL) = $1 AND USER_COD <> $2
+       LIMIT 1`,
+      [email, userCod]
+    )
+    if (existingEmail.length) {
+      await client.query('ROLLBACK')
+      reply.code(409)
+      return {
+        success: false,
+        code: 'EMAIL_ALREADY_REGISTERED',
+        message: 'Este email já está cadastrado em outra conta'
+      }
+    }
+
+    await client.query(
+      `UPDATE USUARIO SET USER_EMAIL = $2 WHERE USER_COD = $1`,
+      [userCod, email]
+    )
+    await client.query('COMMIT')
+    return { success: true }
+  } catch (error) {
+    if (client) await client.query('ROLLBACK').catch(() => {})
+    app.log.error(error)
+    reply.code(error.code === '23505' ? 409 : 503)
+    return {
+      success: false,
+      message: error.code === '23505'
+        ? 'Este email já está vinculado a outro usuário'
+        : 'Não foi possível atualizar o email do usuário'
+    }
+  } finally {
+    client?.release()
+  }
+})
+
+app.get('/admin/empresas', async (request, reply) => {
+  const userId = String(request.query?.userId || '')
+  const pesquisa = String(request.query?.q || '').trim()
+  const status = String(request.query?.status || 'todas')
+  const data = String(request.query?.data || '')
+  if (!userId || !['todas', 'liberadas', 'bloqueadas'].includes(status) ||
+      (data && !isValidAvisoDate(data))) {
+    reply.code(400)
+    return { success: false, message: 'Filtros administrativos inválidos' }
+  }
+
+  try {
+    const { rows: admins } = await pool.query(
+      `SELECT 1 FROM USUARIO WHERE USER_FIREBASE_UID = $1 AND ADM = TRUE LIMIT 1`,
+      [userId]
+    )
+    if (!admins.length) {
+      reply.code(403)
+      return { success: false, message: 'Acesso restrito a administradores' }
+    }
+
+    const { rows } = await pool.query(
+      `SELECT E.EMP_ID, E.EMP_NOME, E.EMP_CNPJ_CPF, E.EMP_TIPO_DOCUMENTO,
+              TO_CHAR(E.DT_LIBERADO, 'YYYY-MM-DD') AS DT_LIBERADO,
+              (E.DT_LIBERADO IS NOT NULL AND E.DT_LIBERADO >= CURRENT_DATE) AS LIBERADA,
+              COALESCE(
+                JSON_AGG(JSON_BUILD_OBJECT(
+                  'user_cod', U.USER_COD,
+                  'user_nome', U.USER_NOME,
+                  'user_email', U.USER_EMAIL,
+                  'adm', U.ADM
+                ) ORDER BY U.USER_NOME) FILTER (WHERE U.USER_COD IS NOT NULL),
+                '[]'::json
+              ) AS USUARIOS
+       FROM EMPRESA E
+       LEFT JOIN USUARIO U ON U.EMP_ID = E.EMP_ID
+       WHERE ($1 = '' OR E.EMP_NOME ILIKE '%' || $1 || '%'
+         OR ($2 <> '' AND E.EMP_CNPJ_CPF LIKE '%' || $2 || '%')
+         OR TO_CHAR(E.DT_LIBERADO, 'YYYY-MM-DD') ILIKE '%' || $1 || '%'
+         OR TO_CHAR(E.DT_LIBERADO, 'DD/MM/YYYY') ILIKE '%' || $1 || '%')
+         AND ($3 = '' OR TO_CHAR(E.DT_LIBERADO, 'YYYY-MM-DD') = $3)
+         AND ($4 = 'todas'
+           OR ($4 = 'liberadas' AND E.DT_LIBERADO IS NOT NULL AND E.DT_LIBERADO >= CURRENT_DATE)
+           OR ($4 = 'bloqueadas' AND (E.DT_LIBERADO IS NULL OR E.DT_LIBERADO < CURRENT_DATE)))
+       GROUP BY E.EMP_ID, E.EMP_NOME, E.EMP_CNPJ_CPF, E.EMP_TIPO_DOCUMENTO, E.DT_LIBERADO
+       ORDER BY E.EMP_NOME, E.EMP_ID`,
+      [pesquisa, pesquisa.replace(/\D/g, ''), data, status]
+    )
+    return { empresas: rows }
+  } catch (error) {
+    app.log.error(error)
+    reply.code(503)
+    return { success: false, message: 'Não foi possível consultar as empresas' }
+  }
+})
+
+app.put('/admin/empresas/:empId/liberacao', async (request, reply) => {
+  const userId = String(request.body?.userId || '')
+  const empId = Number(request.params.empId)
+  const value = request.body?.dt_liberado
+  const date = value === null || value === '' ? null : String(value)
+  if (!userId || !Number.isSafeInteger(empId) || empId < 1 ||
+      (date !== null && !isValidAvisoDate(date))) {
+    reply.code(400)
+    return { success: false, message: 'Informe uma empresa e uma data válidas' }
+  }
+
+  try {
+    const { rows } = await pool.query(
+      `UPDATE EMPRESA E
+       SET DT_LIBERADO = $3::date
+       WHERE E.EMP_ID = $2
+         AND EXISTS (
+           SELECT 1 FROM USUARIO A
+           WHERE A.USER_FIREBASE_UID = $1 AND A.ADM = TRUE
+         )
+       RETURNING E.EMP_ID, TO_CHAR(E.DT_LIBERADO, 'YYYY-MM-DD') AS DT_LIBERADO,
+         (E.DT_LIBERADO IS NOT NULL AND E.DT_LIBERADO >= CURRENT_DATE) AS LIBERADA`,
+      [userId, empId, date]
+    )
+    if (!rows.length) {
+      reply.code(404)
+      return { success: false, message: 'Empresa não encontrada ou acesso administrativo negado' }
+    }
+    return { success: true, empresa: rows[0] }
+  } catch (error) {
+    app.log.error(error)
+    reply.code(503)
+    return { success: false, message: 'Não foi possível atualizar a validade de acesso da empresa' }
+  }
+})
+
+app.put('/admin/usuarios/:userCod/adm', async (request, reply) => {
+  const userId = String(request.body?.userId || '')
+  const userCod = Number(request.params.userCod)
+  const isAdmin = request.body?.adm
+  if (!userId || !Number.isSafeInteger(userCod) || userCod < 1 ||
+      typeof isAdmin !== 'boolean') {
+    reply.code(400)
+    return { success: false, message: 'Informe usuário e situação administrativa válidos' }
+  }
+
+  try {
+    const { rows: admins } = await pool.query(
+      `SELECT 1 FROM USUARIO WHERE USER_FIREBASE_UID = $1 AND ADM = TRUE LIMIT 1`,
+      [userId]
+    )
+    if (!admins.length) {
+      reply.code(403)
+      return { success: false, message: 'Acesso restrito a administradores' }
+    }
+    const { rows: target } = await pool.query(
+      `SELECT USER_EMAIL FROM USUARIO WHERE USER_COD = $1 LIMIT 1`,
+      [userCod]
+    )
+    if (!target.length) {
+      reply.code(404)
+      return { success: false, message: 'Usuário não encontrado' }
+    }
+    if (!isAdmin && normalizeEmail(target[0].user_email) === INITIAL_ADMIN_EMAIL) {
+      reply.code(409)
+      return { success: false, message: 'O administrador inicial não pode ser desativado' }
+    }
+
+    const { rows } = await pool.query(
+      `UPDATE USUARIO
+       SET ADM = $2
+       WHERE USER_COD = $1
+       RETURNING USER_COD, USER_NOME, USER_EMAIL, ADM`,
+      [userCod, isAdmin]
+    )
+    return { success: true, usuario: rows[0] }
+  } catch (error) {
+    app.log.error(error)
+    reply.code(503)
+    return { success: false, message: 'Não foi possível atualizar o perfil administrativo' }
+  }
+})
+
+app.get('/resumo-home', async (request, reply) => {
+  const userId = String(request.query?.userId || '')
+  if (!userId) {
+    reply.code(400)
+    return { success: false, message: 'Identificador do usuário não informado' }
+  }
+
+  try {
+    const { rows: contextRows } = await pool.query(
+      `SELECT E.EMP_NOME
+       FROM USUARIO U
+       JOIN EMPRESA E ON E.EMP_ID = U.EMP_ID
+       WHERE U.USER_FIREBASE_UID = $1
+       LIMIT 1`,
+      [userId]
+    )
+    if (!contextRows.length) {
+      reply.code(404)
+      return { success: false, message: 'Usuário não vinculado a uma empresa' }
+    }
+
+    const { rows: avisos } = await pool.query(
+      `SELECT ID AS AVISO_ID, TO_CHAR(DT_AVISO, 'YYYY-MM-DD') AS DT_AVISO, AVISO_TEXT
+       FROM AVISOS
+       WHERE EMP_ID = (SELECT EMP_ID FROM USUARIO WHERE USER_FIREBASE_UID = $1 LIMIT 1)
+         AND DT_AVISO >= CURRENT_DATE
+       ORDER BY DT_AVISO, ID
+       LIMIT 20`,
+      [userId]
+    )
+    const { rows: escalas } = await pool.query(
+      `SELECT E.ESC_COD, TO_CHAR(E.ESC_DATA, 'YYYY-MM-DD') AS ESC_DATA,
+              E.ESC_PERIODO, STRING_AGG(DISTINCT F.FUNC_DESC, ', ' ORDER BY F.FUNC_DESC) AS FUNCOES
+       FROM USUARIO U
+       JOIN FUNC_USER FU ON FU.EMP_ID = U.EMP_ID AND FU.USER_COD = U.USER_COD
+       JOIN ESC_ITEM EI ON EI.ESC_USER_FUNC = FU.COD_USER_FUNC
+       JOIN ESCALA E ON E.ESC_COD = EI.ESC_COD AND E.EMP_ID = U.EMP_ID
+       JOIN FUNCAO F ON F.FUNC_COD = FU.FUNC_COD AND F.EMP_ID = U.EMP_ID
+       WHERE U.USER_FIREBASE_UID = $1 AND E.ESC_DATA >= CURRENT_DATE
+       GROUP BY E.ESC_COD, E.ESC_DATA, E.ESC_PERIODO
+       ORDER BY E.ESC_DATA, E.ESC_PERIODO, E.ESC_COD
+       LIMIT 20`,
+      [userId]
+    )
+    return { empresa: contextRows[0], avisos, escalas }
+  } catch (error) {
+    app.log.error(error)
+    reply.code(503)
+    return { success: false, message: 'Não foi possível carregar as informações da Home' }
   }
 })
 
@@ -220,11 +560,152 @@ app.put('/atualizarfuncao/:funcCod', async (request, reply) => {
   }
 })
 
+app.get('/avisos', async (request, reply) => {
+  const userId = String(request.query?.userId || '')
+  const pesquisa = String(request.query?.q || '').trim()
+  if (!userId) {
+    reply.code(400)
+    return { success: false, message: 'Identificador do usuário não informado' }
+  }
+
+  try {
+    const { rows } = await pool.query(
+      `SELECT
+         A.ID AS AVISO_ID,
+         TO_CHAR(A.DT_AVISO, 'YYYY-MM-DD') AS DT_AVISO,
+         A.AVISO_TEXT
+       FROM AVISOS A
+       INNER JOIN USUARIO U
+         ON U.EMP_ID = A.EMP_ID
+         AND U.USER_FIREBASE_UID = $1
+       WHERE (
+         $2 = ''
+         OR A.ID::text ILIKE '%' || $2 || '%'
+         OR A.AVISO_TEXT ILIKE '%' || $2 || '%'
+         OR TO_CHAR(A.DT_AVISO, 'YYYY-MM-DD') ILIKE '%' || $2 || '%'
+       )
+       ORDER BY A.DT_AVISO DESC, A.ID DESC
+       LIMIT 100`,
+      [userId, pesquisa]
+    )
+    return { avisos: rows }
+  } catch {
+    reply.code(503)
+    return { success: false, message: 'Não foi possível consultar os avisos' }
+  }
+})
+
+app.get('/avisos/:avisoId', async (request, reply) => {
+  const userId = String(request.query?.userId || '')
+  const avisoId = Number(request.params.avisoId)
+  if (!userId || !Number.isSafeInteger(avisoId) || avisoId < 1) {
+    reply.code(400)
+    return { success: false, message: 'Identificador do usuário e código do aviso são obrigatórios' }
+  }
+
+  try {
+    const { rows } = await pool.query(
+      `SELECT
+         A.ID AS AVISO_ID,
+         TO_CHAR(A.DT_AVISO, 'YYYY-MM-DD') AS DT_AVISO,
+         A.AVISO_TEXT
+       FROM AVISOS A
+       INNER JOIN USUARIO U
+         ON U.EMP_ID = A.EMP_ID
+         AND U.USER_FIREBASE_UID = $1
+       WHERE A.ID = $2
+       LIMIT 1`,
+      [userId, avisoId]
+    )
+    if (!rows.length) {
+      reply.code(404)
+      return { success: false, message: 'Aviso não encontrado nesta empresa' }
+    }
+    return { aviso: rows[0] }
+  } catch {
+    reply.code(503)
+    return { success: false, message: 'Não foi possível consultar o aviso' }
+  }
+})
+
+app.post('/avisos', async (request, reply) => {
+  const userId = String(request.body?.userId || '')
+  const avisoText = String(request.body?.aviso_text || '').trim()
+  const dtAviso = String(request.body?.dt_aviso || '').trim()
+  if (!userId || !avisoText || avisoText.length > 200 || !isValidAvisoDate(dtAviso)) {
+    reply.code(400)
+    return { success: false, message: 'Informe uma data e uma descrição válida para o aviso' }
+  }
+
+  try {
+    const { rows } = await pool.query(
+      `INSERT INTO AVISOS (EMP_ID, AVISO_TEXT, DT_AVISO)
+       SELECT U.EMP_ID, $2, $3::date
+       FROM USUARIO U
+       WHERE U.USER_FIREBASE_UID = $1
+       RETURNING
+         ID AS AVISO_ID,
+         TO_CHAR(DT_AVISO, 'YYYY-MM-DD') AS DT_AVISO,
+         AVISO_TEXT`,
+      [userId, avisoText, dtAviso]
+    )
+    if (!rows.length) {
+      reply.code(404)
+      return { success: false, message: 'Usuário não vinculado a uma empresa' }
+    }
+    return { success: true, aviso: rows[0] }
+  } catch {
+    reply.code(503)
+    return { success: false, message: 'Não foi possível cadastrar o aviso' }
+  }
+})
+
+app.put('/avisos/:avisoId', async (request, reply) => {
+  const userId = String(request.body?.userId || '')
+  const avisoId = Number(request.params.avisoId)
+  const avisoText = String(request.body?.aviso_text || '').trim()
+  const dtAviso = String(request.body?.dt_aviso || '').trim()
+  if (!userId || !Number.isSafeInteger(avisoId) || avisoId < 1 ||
+    !avisoText || avisoText.length > 200 || !isValidAvisoDate(dtAviso)) {
+    reply.code(400)
+    return { success: false, message: 'Informe código, data e descrição válidos para o aviso' }
+  }
+
+  try {
+    const { rows } = await pool.query(
+      `UPDATE AVISOS A
+       SET AVISO_TEXT = $3, DT_AVISO = $4::date
+       FROM USUARIO U
+       WHERE U.USER_FIREBASE_UID = $1
+         AND U.EMP_ID = A.EMP_ID
+         AND A.ID = $2
+       RETURNING
+         A.ID AS AVISO_ID,
+         TO_CHAR(A.DT_AVISO, 'YYYY-MM-DD') AS DT_AVISO,
+         A.AVISO_TEXT`,
+      [userId, avisoId, avisoText, dtAviso]
+    )
+    if (!rows.length) {
+      reply.code(404)
+      return { success: false, message: 'Aviso não encontrado nesta empresa' }
+    }
+    return { success: true, aviso: rows[0] }
+  } catch {
+    reply.code(503)
+    return { success: false, message: 'Não foi possível atualizar o aviso' }
+  }
+})
+
 app.post('/cadastrarusuario', async (request, reply) => {
-  const { userId, firebaseUid, userNome, funcCod } = request.body || {}
+  const { userId, firebaseUid, userNome, ativo = 'S', funcCod } = request.body || {}
+  const userEmail = normalizeEmail(request.body?.userEmail)
   const normalizedUserName = String(userNome || '').trim()
   const functionCode = Number(funcCod)
-  if (!userId || !firebaseUid || firebaseUid.length > 128 || !normalizedUserName || normalizedUserName.length > 120 || !Number.isInteger(functionCode) || functionCode < 1) {
+  if (!userId || !firebaseUid || firebaseUid.length > 128 ||
+      !userEmail || userEmail.length > 254 || userEmail === INITIAL_ADMIN_EMAIL ||
+      !normalizedUserName || normalizedUserName.length > 120 ||
+      !['S', 'N'].includes(ativo) ||
+      !Number.isInteger(functionCode) || functionCode < 1) {
     reply.code(400)
     return { success: false, message: 'Dados obrigatórios do usuário não informados' }
   }
@@ -233,6 +714,21 @@ app.post('/cadastrarusuario', async (request, reply) => {
   try {
     client = await pool.connect()
     await client.query('BEGIN')
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`email:${userEmail}`])
+    const { rows: existingEmail } = await client.query(
+      `SELECT USER_COD FROM USUARIO WHERE LOWER(USER_EMAIL) = $1 LIMIT 1`,
+      [userEmail]
+    )
+    if (existingEmail.length) {
+      await client.query('ROLLBACK')
+      reply.code(409)
+      return {
+        success: false,
+        code: 'EMAIL_ALREADY_REGISTERED',
+        message: 'Este email já está cadastrado em outra conta'
+      }
+    }
+
     const { rows: ownerRows } = await client.query(
       `SELECT EMP_ID FROM USUARIO WHERE USER_FIREBASE_UID = $1 LIMIT 1`,
       [userId]
@@ -255,10 +751,10 @@ app.post('/cadastrarusuario', async (request, reply) => {
     }
 
     const { rows: userRows } = await client.query(
-      `INSERT INTO USUARIO (EMP_ID, USER_NOME, USER_FIREBASE_UID)
-       VALUES ($1, $2, $3)
-        RETURNING EMP_ID, USER_COD, USER_NOME`,
-      [empId, normalizedUserName, firebaseUid]
+      `INSERT INTO USUARIO (EMP_ID, USER_NOME, USER_EMAIL, USER_FIREBASE_UID, ATIVO)
+       VALUES ($1, $2, $3, $4, $5)
+        RETURNING EMP_ID, USER_COD, USER_NOME, USER_EMAIL, ADM, ATIVO`,
+      [empId, normalizedUserName, userEmail, firebaseUid, ativo]
     )
     const createdUser = userRows[0]
 
@@ -269,8 +765,17 @@ app.post('/cadastrarusuario', async (request, reply) => {
     )
     await client.query('COMMIT')
     return { usuario: createdUser }
-  } catch {
+  } catch (error) {
     if (client) await client.query('ROLLBACK').catch(() => { })
+    app.log.error(error)
+    if (error.code === '23505') {
+      reply.code(409)
+      return {
+        success: false,
+        code: 'USER_ALREADY_REGISTERED',
+        message: 'Este email ou esta conta já está cadastrado em outro usuário'
+      }
+    }
     reply.code(503)
     return { success: false, message: 'Não foi possível gravar o usuário no banco de dados' }
   } finally {
@@ -296,7 +801,7 @@ app.get('/consultausuario', async (request, reply) => {
          WHERE USER_FIREBASE_UID = $1
          LIMIT 1
        )
-      SELECT USER_COD, USER_NOME
+      SELECT USER_COD, USER_NOME, ATIVO
        FROM USUARIO
        WHERE EMP_ID = (SELECT EMP_ID FROM usuario_autenticado)
          AND ($2 = '' OR USER_COD::text ILIKE '%' || $2 || '%' OR USER_NOME ILIKE '%' || $2 || '%')
@@ -323,7 +828,7 @@ app.get('/consultausuario/:userCod', async (request, reply) => {
 
   try {
     const { rows } = await pool.query(
-      `SELECT U.USER_COD, U.USER_NOME, FU.FUNC_COD, F.FUNC_DESC
+      `SELECT U.USER_COD, U.USER_NOME, U.USER_EMAIL, U.ATIVO, FU.FUNC_COD, F.FUNC_DESC
        FROM USUARIO U
        JOIN USUARIO AUT ON AUT.USER_FIREBASE_UID = $1
          AND AUT.EMP_ID = U.EMP_ID
@@ -357,12 +862,14 @@ app.get('/consultausuario/:userCod', async (request, reply) => {
 })
 
 app.put('/atualizarusuario/:userCod', async (request, reply) => {
-  const { userId, userNome, funcCod } = request.body || {}
+  const { userId, userNome, ativo, funcCod } = request.body || {}
   const unavailableDates = request.body?.indisponibilidades
   const normalizedName = String(userNome || '').trim()
   const userCod = Number(request.params.userCod)
   const functionCode = Number(funcCod)
-  if (!userId || !Number.isInteger(userCod) || userCod < 1 || !normalizedName || normalizedName.length > 120 || !Number.isInteger(functionCode) || functionCode < 1) {
+  if (!userId || !Number.isInteger(userCod) || userCod < 1 || !normalizedName || normalizedName.length > 120 ||
+      (ativo !== undefined && !['S', 'N'].includes(ativo)) ||
+      !Number.isInteger(functionCode) || functionCode < 1) {
     reply.code(400)
     return { success: false, message: 'Informe nome e função válidos' }
   }
@@ -391,13 +898,18 @@ app.put('/atualizarusuario/:userCod', async (request, reply) => {
 
     const empId = ownerRows[0].emp_id
     const { rows: targetRows } = await client.query(
-      `SELECT USER_COD FROM USUARIO WHERE EMP_ID = $1 AND USER_COD = $2 FOR UPDATE`,
+      `SELECT USER_COD, USER_EMAIL FROM USUARIO WHERE EMP_ID = $1 AND USER_COD = $2 FOR UPDATE`,
       [empId, userCod]
     )
     if (!targetRows.length) {
       await client.query('ROLLBACK')
       reply.code(404)
       return { success: false, message: 'Colaborador não encontrado nesta empresa' }
+    }
+    if (normalizeEmail(targetRows[0].user_email) === INITIAL_ADMIN_EMAIL && ativo === 'N') {
+      await client.query('ROLLBACK')
+      reply.code(400)
+      return { success: false, message: 'A conta administrativa inicial não pode ser desativada' }
     }
 
     const { rows: functionRows } = await client.query(
@@ -411,9 +923,11 @@ app.put('/atualizarusuario/:userCod', async (request, reply) => {
     }
 
     const { rows: userRows } = await client.query(
-      `UPDATE USUARIO SET USER_NOME = $3 WHERE EMP_ID = $1 AND USER_COD = $2
-       RETURNING USER_COD, USER_NOME`,
-      [empId, userCod, normalizedName]
+      `UPDATE USUARIO
+       SET USER_NOME = $3, ATIVO = COALESCE($4, ATIVO)
+       WHERE EMP_ID = $1 AND USER_COD = $2
+       RETURNING USER_COD, USER_NOME, ATIVO`,
+      [empId, userCod, normalizedName, ativo ?? null]
     )
     const { rows: assignments } = await client.query(
       `SELECT ID, FUNC_COD FROM FUNC_USER
@@ -516,6 +1030,7 @@ app.get('/consultarusuariosdisponiveis', async (request, reply) => {
         LIMIT 1
       )
       AND FU.FUNC_COD = $2
+      AND U.ATIVO = 'S'
       AND NOT EXISTS (
         SELECT 1
         FROM INDISPO_USER I

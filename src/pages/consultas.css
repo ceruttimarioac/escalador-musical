@@ -63,7 +63,7 @@
 
 .cons-usuarios-row {
 	display: grid;
-	grid-template-columns: minmax(5rem, 8rem) minmax(0, 1fr);
+	grid-template-columns: minmax(5rem, 8rem) minmax(0, 1fr) auto;
 	align-items: center;
 	gap: 1rem;
 	min-height: 3.75rem;
@@ -99,6 +99,16 @@
 .cons-usuarios-name {
 	min-width: 0;
 	overflow-wrap: anywhere;
+}
+
+.cons-usuarios-status {
+	color: #28623b;
+	font-size: 0.8rem;
+	font-weight: 700;
+}
+
+.cons-usuarios-status--inactive {
+	color: #a32828;
 }
 
 .cons-usuarios-empty {
@@ -192,7 +202,7 @@
 	}
 
 	.cons-usuarios-row {
-		grid-template-columns: 4.5rem minmax(0, 1fr);
+		grid-template-columns: 4.5rem minmax(0, 1fr) auto;
 		gap: 0.75rem;
 		padding: 0.7rem;
 	}

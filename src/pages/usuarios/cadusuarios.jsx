@@ -32,6 +32,7 @@ function CadUsuarios() {
   const [nome, setNome] = useState(selectedUser?.user_nome || '')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [ativo, setAtivo] = useState(true)
   const [codigo, setCodigo] = useState(selectedUser?.user_cod || userCod || '')
   const hasCodigo = Boolean(String(codigo).trim())
   const [indisponibilidades, setIndisponibilidades] = useState([])
@@ -45,7 +46,9 @@ function CadUsuarios() {
   const [loadingFunctions, setLoadingFunctions] = useState(false)
   const [loadingUser, setLoadingUser] = useState(editing)
   const [saving, setSaving] = useState(false)
+  const [sendingReset, setSendingReset] = useState(false)
   const [erro, setErro] = useState('')
+  const [mensagem, setMensagem] = useState('')
   const [erroFuncoes, setErroFuncoes] = useState('')
   const navigate = useNavigate()
 
@@ -69,6 +72,8 @@ function CadUsuarios() {
         throw new Error(data.message || 'Não foi possível carregar o colaborador')
       }
       setNome(data.usuario.user_nome)
+      setEmail(data.usuario.user_email || '')
+      setAtivo(data.usuario.ativo === 'S')
       setCodigo(data.usuario.user_cod)
       setIndisponibilidades(data.indisponibilidades || [])
       if (data.usuario.func_cod) {
@@ -111,6 +116,7 @@ function CadUsuarios() {
   async function salvarUsuario(event) {
     event.preventDefault()
     setErro('')
+    setMensagem('')
     if (!funcao) {
       setErro('Selecione uma função para o colaborador')
       return
@@ -138,8 +144,8 @@ function CadUsuarios() {
           Authorization: `Bearer ${token}`
         },
         body: JSON.stringify(hasCodigo
-          ? { user_nome: nome.trim(), func_cod: funcao.func_cod, indisponibilidades }
-          : { nome: nome.trim(), email: email.trim(), password, func_cod: funcao.func_cod })
+          ? { user_nome: nome.trim(), ativo: ativo ? 'S' : 'N', func_cod: funcao.func_cod, indisponibilidades }
+          : { nome: nome.trim(), email: email.trim(), password, ativo: ativo ? 'S' : 'N', func_cod: funcao.func_cod })
         },
       )
       const data = await response.json()
@@ -153,6 +159,39 @@ function CadUsuarios() {
       setErro(error.message)
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function solicitarRedefinicaoSenha() {
+    setErro('')
+    setMensagem('')
+    const token = localStorage.getItem('token')
+    const expiry = Number(localStorage.getItem('tokenExpiresAt'))
+    if (!token || !expiry || expiry <= Date.now()) {
+      localStorage.removeItem('token')
+      localStorage.removeItem('tokenExpiresAt')
+      navigate('/Login')
+      return
+    }
+
+    setSendingReset(true)
+    try {
+      const response = await fetch(
+        `http://${APIGERENCIADOR}/consultausuario/${encodeURIComponent(userCod)}/redefinirsenha`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` }
+        },
+      )
+      const data = await response.json()
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || 'Não foi possível solicitar a redefinição de senha')
+      }
+      setMensagem(data.message)
+    } catch (error) {
+      setErro(error.message)
+    } finally {
+      setSendingReset(false)
     }
   }
 
@@ -185,7 +224,10 @@ function CadUsuarios() {
             <input id="usuario-codigo" type="text" value={codigo} placeholder="Gerado automaticamente pelo banco" readOnly />
           </div>
           {hasCodigo ? (
-            <p className="cad-usuarios-field-hint cad-usuarios-field--wide">Email e senha são gerenciados pela conta Firebase e não podem ser alterados aqui.</p>
+            <div className="cad-usuarios-field">
+              <label htmlFor="usuario-email">Email</label>
+              <input id="usuario-email" type="email" value={email} readOnly />
+            </div>
           ) : (
             <>
               <div className="cad-usuarios-field">
@@ -197,6 +239,29 @@ function CadUsuarios() {
                 <input id="usuario-senha" type="password" autoComplete="new-password" minLength={6} value={password} onChange={(event) => setPassword(event.target.value)} required />
               </div>
             </>
+          )}
+          <label className="cad-usuarios-status cad-usuarios-field--wide" htmlFor="usuario-ativo">
+            <input
+              id="usuario-ativo"
+              type="checkbox"
+              checked={ativo}
+              onChange={(event) => setAtivo(event.target.checked)}
+              disabled={loadingUser}
+            />
+            <span>Colaborador ativo</span>
+          </label>
+          {hasCodigo && (
+            <div className="cad-usuarios-field cad-usuarios-field--wide">
+              <p className="cad-usuarios-field-hint">A senha é gerenciada pelo Firebase. Envie um link para o colaborador criar uma nova senha.</p>
+              <button
+                className="cad-usuarios-reset"
+                type="button"
+                onClick={solicitarRedefinicaoSenha}
+                disabled={sendingReset || loadingUser || !email}
+              >
+                {sendingReset ? 'Enviando...' : 'Enviar email de redefinição de senha'}
+              </button>
+            </div>
           )}
           {hasCodigo && (
             <div className="cad-usuarios-field cad-usuarios-field--wide">
@@ -232,6 +297,7 @@ function CadUsuarios() {
             </button>
           </div>
           {erro && <p className="cad-usuarios-error" role="alert">{erro}</p>}
+          {mensagem && <p className="cad-usuarios-notice" role="status">{mensagem}</p>}
           <div className="cad-usuarios-form-actions">
             <Link className="cad-usuarios-action cad-usuarios-action--back" to="/ConsUsuarios">Voltar</Link>
             <button className="cad-usuarios-action cad-usuarios-action--confirm" type="submit" disabled={saving || loadingUser}>

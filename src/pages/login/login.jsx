@@ -6,14 +6,18 @@ import '../autenticacao.css'
 function Login() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [sendingReset, setSendingReset] = useState(false)
   const [error, setError] = useState(null)
+  const [notice, setNotice] = useState('')
   const navigate = useNavigate()
 
   async function controller(event) {
     event.preventDefault()
     setLoading(true)
     setError(null)
+    setNotice('')
 
     try {
       // Envia a requisição de login para o servidor
@@ -29,30 +33,11 @@ function Login() {
       const data = await response.json()
 
       if (!data.success) {
-        // verifica se o usuário não está registrado e se há um token na resposta
-        if (data.code === 'USER_NOT_REGISTERED' && data.token) {
-          // remove o token de login do localStorage, caso exista
-          localStorage.removeItem('emp_id')
-          localStorage.removeItem('user_cod')
-          
-          // redireciona para a página de registro com o token e email como estado
-          // OBSERVAÇÃO: Esse redirecionamento existe apenas para demonstração, 
-          // pois a liberação é realizada pelo por administrativo separado
-          navigate('/Admin', {
-            state: {
-              adminBootstrap: true,
-              token: data.token,
-              expiresIn: data.expiresIn,
-              email: data.email || email
-            }
-          })
-          return
-        }
         throw new Error(data.message || 'Erro ao fazer login')
       }
 
       // se o login for realizado com sucesso
-      if(data.success) {
+      if (data.success) {
         // valida se o token de acesso foi retornado pelo servidor
         if (!data.token) {
           throw new Error('O servidor não retornou um token de acesso')
@@ -66,7 +51,7 @@ function Login() {
         )
         localStorage.removeItem('emp_id')
         localStorage.removeItem('user_cod')
-        navigate('/Home')
+        navigate(data.adm ? '/Admin' : '/Home')
       }
     } catch (err) {
       setError(err.message)
@@ -77,41 +62,102 @@ function Login() {
     }
   }
 
+  async function recuperarSenha() {
+    setError(null)
+    setNotice('')
+    const normalizedEmail = email.trim().toLowerCase()
+    if (!normalizedEmail) {
+      setError('Informe seu email para receber o link de redefinição.')
+      return
+    }
+
+    setSendingReset(true)
+    try {
+      const response = await fetch(`http://${APIGERENCIADOR}/recuperar-senha`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: normalizedEmail })
+      })
+      const data = await response.json()
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || 'Não foi possível solicitar a redefinição de senha')
+      }
+      setNotice(data.message)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSendingReset(false)
+    }
+  }
+
   return (
     <main className="login-page">
       <section className="login-panel" aria-labelledby="login-title">
-        <h1 id="login-title">Entrar</h1>
+        <p className="login-kicker">Bem-vindo de volta</p>
+        <h1 id="login-title">Vamos entrar no ritmo?</h1>
+        <p className="login-subtitle">Acesse sua conta para acompanhar a equipe.</p>
+
         <form className="login-form" onSubmit={controller}>
-          <label htmlFor="email">Email</label>
-          <input
-            id="email"
-            name="email"
-            type="email"
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
+          <div className="field-group">
+            <label htmlFor="email">Email</label>
+            <input
+              id="email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              placeholder="voce@exemplo.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+          </div>
 
-          <label htmlFor="password">Senha</label>
-          <input
-            id="password"
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
+          <div className="field-group">
+            <label htmlFor="password">Senha</label>
+            <div className="password-field">
+              <input
+                id="password"
+                name="password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
+                placeholder="Digite sua senha"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+              <button
+                type="button"
+                className="password-toggle"
+                onClick={() => setShowPassword((current) => !current)}
+                aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+              >
+                {showPassword ? 'Ocultar' : 'Mostrar'}
+              </button>
+            </div>
+          </div>
 
-          <button type="submit" disabled={loading}>
-            Login
+          <div className="login-options">
+            <label className="remember-me" htmlFor="remember-me">
+              <input id="remember-me" type="checkbox" />
+              <span>Lembrar acesso</span>
+            </label>
+            <button className="login-help" type="button" onClick={recuperarSenha} disabled={sendingReset}>
+              {sendingReset ? 'Enviando...' : 'Esqueci minha senha'}
+            </button>
+          </div>
+
+          <button type="submit" className="login-submit" disabled={loading}>
+            {loading ? 'Entrando...' : 'Entrar na plataforma'}
+            <span aria-hidden="true">›</span>
           </button>
-          
-          <Link className="register-link-text" to="/Registrar">
-            Registrar-se
-          </Link>
         </form>
+
+        <p className="login-register-label">Ainda não tem acesso?</p>
+        <Link className="register-link-text" to="/Registrar">
+          Criar minha conta <span aria-hidden="true">↗</span>
+        </Link>
+        {error && <p className="login-error">{error}</p>}
+        {notice && <p className="login-notice" role="status">{notice}</p>}
       </section>
     </main>
   )

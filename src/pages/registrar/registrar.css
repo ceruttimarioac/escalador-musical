@@ -1,0 +1,154 @@
+.registrar-page {
+	width: min(100%, 28rem);
+	padding: 1rem;
+}
+
+.registrar-panel {
+	padding: 1.1rem 1.35rem 1.35rem;
+	border: 1px solid rgba(122, 197, 148, 0.18);
+	border-radius: 1rem;
+	background: rgba(4, 15, 13, 0.9);
+	box-shadow: 0 22px 50px rgba(0, 0, 0, 0.45);
+}
+
+.registrar-panel h1 {
+	margin: 0;
+	color: #eef3ef;
+	font-size: clamp(1.5rem, 3vw, 1.6rem);
+	line-height: 1.2;
+	font-weight: 800;
+	letter-spacing: -0.06em;
+}
+
+.registrar-form {
+	display: flex;
+	flex-direction: column;
+	gap: 0.6rem;
+	margin-top: 1.2rem;
+}
+
+.registrar-form label {
+	color: #edf4ef;
+	font-size: 0.875rem;
+	font-weight: 600;
+	line-height: 1.2;
+}
+
+.registrar-form input:not([type='radio']) {
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 2.45rem;
+	padding: 0.55rem 0.75rem;
+	border: 1px solid rgba(115, 143, 133, 0.38);
+	border-radius: 0.6rem;
+	background: rgba(13, 28, 23, 0.9);
+	color: #edf3ee;
+	font: inherit;
+	transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.registrar-form input:not([type='radio']):focus {
+	border-color: rgba(156, 234, 134, 0.75);
+	outline: none;
+	box-shadow: 0 0 0 3px rgba(156, 234, 134, 0.13);
+}
+
+.registrar-document-type {
+	display: flex;
+	gap: 0.75rem;
+	margin: 0.2rem 0 0;
+	padding: 0;
+	border: 0;
+}
+
+.registrar-document-type legend {
+	margin-bottom: 0.45rem;
+	color: #edf4ef;
+	font-size: 0.875rem;
+	font-weight: 600;
+}
+
+.registrar-document-type label {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.45rem;
+	min-height: 2.45rem;
+	padding: 0.4rem 0.75rem;
+	border: 1px solid rgba(115, 143, 133, 0.38);
+	border-radius: 0.6rem;
+	background: rgba(13, 28, 23, 0.9);
+	color: #edf3ee;
+	cursor: pointer;
+}
+
+.registrar-document-type input[type='radio'] {
+	width: 1rem;
+	height: 1rem;
+	margin: 0;
+	accent-color: #b9e889;
+}
+
+.registrar-document-type label:has(input:checked) {
+	border-color: rgba(156, 234, 134, 0.75);
+	background: rgba(156, 234, 134, 0.1);
+}
+
+.registrar-error {
+	margin: 0;
+	padding: 0.65rem 0.75rem;
+	border: 1px solid rgba(232, 129, 111, 0.3);
+	border-radius: 0.6rem;
+	background: rgba(125, 45, 37, 0.2);
+	color: #f0b2a5;
+	font-size: 0.85rem;
+}
+
+.registrar-form button {
+	min-height: 2.7rem;
+	margin-top: 0.15rem;
+	padding: 0.65rem 1rem;
+	border: 0;
+	border-radius: 0.7rem;
+	background: linear-gradient(135deg, #c4f090 0%, #a9e76d 100%);
+	color: #071a13;
+	font: inherit;
+	font-weight: 800;
+	cursor: pointer;
+	transition: transform 160ms ease, box-shadow 160ms ease;
+	box-shadow: 0 10px 22px rgba(143, 211, 92, 0.2);
+}
+
+.registrar-form button:hover:not(:disabled) {
+	transform: translateY(-1px);
+	box-shadow: 0 12px 26px rgba(143, 211, 92, 0.28);
+}
+
+.registrar-form button:disabled {
+	opacity: 0.7;
+	cursor: wait;
+}
+
+.registrar-form .register-link-text {
+	display: inline-flex;
+	justify-content: center;
+	align-items: center;
+	min-height: 2.7rem;
+	padding: 0.65rem 1rem;
+	border: 1px solid rgba(115, 143, 133, 0.38);
+	border-radius: 0.7rem;
+	background: rgba(13, 28, 23, 0.9);
+	color: #ecf3ee;
+	font-weight: 700;
+	text-align: center;
+	text-decoration: none;
+}
+
+@media (max-width: 480px) {
+	.registrar-page {
+		padding: 0.5rem;
+	}
+
+	.registrar-panel {
+		padding: 0.85rem 1rem 1rem;
+	}
+}

@@ -1,3 +1,10 @@
+:root {
+	color-scheme: dark;
+	font-family: 'Inter', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+	background: #020806;
+	color: #edf3ee;
+}
+
 html,
 body,
 #root {
@@ -11,7 +18,10 @@ body {
 	align-items: center;
 	min-width: 320px;
 	min-height: 100vh;
-	background: #dddddd;
+	background:
+		radial-gradient(circle at top, rgba(28, 51, 42, 0.72), transparent 35%),
+		linear-gradient(180deg, #020806 0%, #040d0c 100%);
+	color: #edf3ee;
 }
 
 #root {
@@ -21,20 +31,23 @@ body {
 	width: 100%;
 }
 
-input[type='email'],
-input[type='password'] {
+* {
 	box-sizing: border-box;
-	width: 100%;
-	padding: 0.75rem 0.9rem;
-	border: 1px solid #d8c18a;
-	background: #fffdf8;
-	color: #352b1b;
-	border-radius: 6px;
+}
+
+a,
+button,
+input {
 	font: inherit;
 }
 
-input[type='email']:focus,
-input[type='password']:focus {
-	border-color: #a87518;
-	outline: 2px solid rgba(168, 117, 24, 0.22);
+button,
+input {
+	font-family: inherit;
+}
+
+button:focus-visible,
+a:focus-visible {
+	outline: 2px solid rgba(182, 243, 136, 0.9);
+	outline-offset: 3px;
 }

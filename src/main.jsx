@@ -13,6 +13,9 @@ import CadUsuarios from './pages/usuarios/cadusuarios.jsx'
 import CadFuncoes from './pages/funcoes/cadfuncoes.jsx'
 import ConsFuncoes from './pages/funcoes/consfuncoes.jsx'
 import Admin from './pages/admin/admin.jsx'
+import ConsAvisos from './pages/avisos/consavisos.jsx'
+import CadAvisos from './pages/avisos/cadavisos.jsx'
+import './theme.css'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
@@ -23,6 +26,9 @@ createRoot(document.getElementById('root')).render(
         <Route path="/Home" element={<Home />} />
         <Route path="/Admin" element={<Admin />} />
         <Route path="/Registrar" element={<Register />} />
+        <Route path="/ConsAvisos" element={<ConsAvisos />} />
+        <Route path="/CadAvisos/:avisoId" element={<CadAvisos />} />
+        <Route path="/CadAvisos" element={<CadAvisos />} />
         <Route path="/ConsEscalas" element={<ConsEscalas />} />
         <Route path="/GerarEscalasIA" element={<GerarEscalasIA />} />
         <Route path="/ConsUsuarios" element={<ConsUsuarios />} />

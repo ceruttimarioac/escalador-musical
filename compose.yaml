@@ -4,7 +4,7 @@ services:
     restart: unless-stopped
 
     environment:
-      POSTGRES_DB: gerenciador_escalas
+      POSTGRES_DB: escalador_musical
       POSTGRES_USER: escalas
       POSTGRES_PASSWORD: escalas_dev_123
 
@@ -16,7 +16,7 @@ services:
       - ./database/init:/docker-entrypoint-initdb.d:ro
 
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U escalas -d gerenciador_escalas"]
+      test: ["CMD-SHELL", "pg_isready -U escalas -d escalador_musical"]
       interval: 2s
       timeout: 5s
       retries: 30

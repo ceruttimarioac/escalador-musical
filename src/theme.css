@@ -1,0 +1,430 @@
+:root {
+	--surface: rgba(8, 20, 17, 0.94);
+	--surface-raised: rgba(13, 29, 24, 0.92);
+	--surface-hover: rgba(20, 39, 31, 0.96);
+	--border: rgba(127, 165, 143, 0.25);
+	--border-strong: rgba(169, 225, 133, 0.55);
+	--text: #edf4ef;
+	--muted: #aec1b6;
+	--accent: #baf08d;
+	--accent-strong: #a7e56b;
+	--danger: #ffaaaa;
+	--success: #b6efc4;
+}
+
+.admin-page,
+.cons-usuarios-page,
+.cons-funcoes-page,
+.cad-usuarios-page,
+.cad-funcoes-page,
+.cad-escalas-page {
+	color: var(--text);
+}
+
+.admin-header,
+.cons-usuarios-header,
+.cons-funcoes-header,
+.cad-usuarios-header,
+.cad-funcoes-header,
+.cad-escalas-header {
+	border-bottom: 1px solid var(--border);
+}
+
+.admin-header h1,
+.admin-section__header h2,
+.cons-usuarios-header h1,
+.cons-funcoes-header h1,
+.cad-usuarios-header h1,
+.cad-funcoes-header h1,
+.cad-funcoes-header h2,
+.cad-escalas-header h1,
+.cad-escalas-section h2,
+.cad-escalas-list-header h3 {
+	color: var(--text);
+}
+
+.admin-header p,
+.admin-section__header p:first-child,
+.cons-usuarios-header p,
+.cons-funcoes-header p,
+.cad-usuarios-header p,
+.cad-funcoes-header p,
+.cad-escalas-header p {
+	color: #a8d982;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+}
+
+.admin-section {
+	border-color: var(--border);
+}
+
+.admin-field,
+.cons-usuarios-filter-label,
+.cons-funcoes-filter-label,
+.cad-usuarios-field,
+.cad-funcoes-field label,
+.cad-escalas-form label,
+.cad-escalas-field label {
+	color: var(--text);
+}
+
+.admin-field input,
+.admin-field select,
+.cons-usuarios-filter,
+.cons-funcoes-filter,
+.cad-usuarios-field input,
+.cad-usuarios-function-picker,
+.cad-funcoes-field input,
+.cad-escalas-form input,
+.cad-escalas-form select,
+.cad-escalas-field select,
+.cad-escalas-function-selector > select {
+	border: 1px solid var(--border);
+	border-radius: 0.65rem;
+	background: var(--surface-raised);
+	color: var(--text);
+}
+
+.admin-field input:focus,
+.admin-field select:focus,
+.cons-usuarios-filter:focus,
+.cons-funcoes-filter:focus,
+.cad-usuarios-field input:focus,
+.cad-usuarios-function-picker:focus-visible,
+.cad-funcoes-field input:focus,
+.cad-escalas-form input:focus,
+.cad-escalas-form select:focus,
+.cad-escalas-field select:focus,
+.cad-escalas-function-selector > select:focus {
+	border-color: var(--border-strong);
+	outline: 2px solid rgba(186, 240, 141, 0.13);
+}
+
+.admin-field input::placeholder,
+.cons-usuarios-filter::placeholder,
+.cons-funcoes-filter::placeholder,
+.cad-usuarios-field input::placeholder,
+.cad-funcoes-field input::placeholder {
+	color: rgba(190, 207, 198, 0.5);
+}
+
+.admin-field input[readonly],
+.cad-usuarios-field input[readonly],
+.admin-section__header p,
+.admin-company-summary dt,
+.cad-usuarios-field-hint,
+.cad-escalas-description {
+	color: var(--muted);
+}
+
+.cons-usuarios-row,
+.cons-funcoes-row,
+.admin-function-list li,
+.cad-escalas-function-row,
+.cad-escalas-user-panel,
+.cad-escalas-user-option,
+.cad-usuarios-function-option {
+	border: 1px solid var(--border);
+	border-radius: 0.75rem;
+	background: var(--surface-raised);
+	color: var(--text);
+}
+
+.cons-usuarios-row,
+.cons-funcoes-row,
+.cad-escalas-function-row {
+	border-left: 3px solid rgba(186, 240, 141, 0.55);
+}
+
+.cons-usuarios-row:hover,
+.cons-usuarios-row:focus-visible,
+.cons-funcoes-row:hover,
+.cons-funcoes-row:focus-visible,
+.cad-usuarios-function-option:hover,
+.cad-usuarios-function-option:focus-visible,
+.cad-escalas-user-option:hover {
+	border-color: var(--border-strong);
+	background: var(--surface-hover);
+}
+
+.cons-usuarios-code,
+.cons-funcoes-code,
+.admin-function-list strong,
+.cad-escalas-number,
+.cad-escalas-user-panel h4,
+.cad-usuarios-function-option strong {
+	color: var(--accent);
+}
+
+.cons-usuarios-name,
+.cons-funcoes-description,
+.cad-escalas-function-name,
+.admin-company-summary dd,
+.admin-function-list span {
+	color: var(--text);
+}
+
+.cons-usuarios-status {
+	color: var(--success);
+}
+
+.cons-usuarios-status--inactive {
+	color: var(--danger);
+}
+
+.cons-usuarios-empty,
+.cons-funcoes-empty,
+.cad-escalas-empty {
+	border: 1px dashed var(--border);
+	border-radius: 0.75rem;
+	color: var(--muted);
+}
+
+.cons-usuarios-actions,
+.cons-funcoes-actions,
+.cad-escalas-actions,
+.ia-acoes-rodape {
+	border-color: var(--border);
+	background: rgba(3, 11, 9, 0.94);
+	backdrop-filter: blur(14px);
+}
+
+.cons-usuarios-action,
+.cons-funcoes-action,
+.cad-usuarios-action,
+.cad-funcoes-action,
+.cad-escalas-button,
+.admin-primary-button,
+.admin-secondary-button,
+.admin-home-button {
+	border: 1px solid var(--border);
+	border-radius: 0.7rem;
+	transition: transform 160ms ease, border-color 160ms ease, background 160ms ease,
+		box-shadow 160ms ease;
+}
+
+.cons-usuarios-action--back,
+.cons-funcoes-action--back,
+.cad-usuarios-action--back,
+.cad-funcoes-action--back,
+.cad-escalas-button,
+.admin-secondary-button {
+	background: var(--surface-raised);
+	color: var(--text);
+}
+
+.cons-usuarios-action--include,
+.cons-funcoes-action--include,
+.cad-usuarios-action--confirm,
+.cad-funcoes-action--confirm,
+.cad-escalas-primary,
+.cad-escalas-add,
+.cad-usuarios-new-function,
+.cad-usuarios-calendar-done,
+.admin-primary-button,
+.admin-home-button {
+	border-color: transparent;
+	background: linear-gradient(135deg, #c4f090 0%, #a9e76d 100%);
+	color: #071a13;
+}
+
+.cons-usuarios-action--include:hover,
+.cons-funcoes-action--include:hover,
+.cad-usuarios-action--confirm:hover,
+.cad-funcoes-action--confirm:hover,
+.cad-escalas-primary:hover:not(:disabled),
+.cad-escalas-add:hover:not(:disabled),
+.cad-usuarios-new-function:hover,
+.cad-usuarios-calendar-done:hover,
+.admin-primary-button:hover:not(:disabled),
+.admin-home-button:hover {
+	transform: translateY(-1px);
+	border-color: var(--border-strong);
+	box-shadow: 0 8px 20px rgba(169, 229, 107, 0.16);
+}
+
+.cons-usuarios-action--back:hover,
+.cons-funcoes-action--back:hover,
+.cad-usuarios-action--back:hover,
+.cad-funcoes-action--back:hover,
+.cad-escalas-button:hover:not(:disabled),
+.admin-secondary-button:hover {
+	background: var(--surface-hover);
+	color: var(--text);
+}
+
+.cons-usuarios-action:focus-visible,
+.cons-funcoes-action:focus-visible,
+.cad-usuarios-action:focus-visible,
+.cad-funcoes-action:focus-visible,
+.cad-escalas-button:focus-visible,
+.cad-escalas-add:focus-visible,
+.cad-escalas-remove:focus-visible,
+.admin-primary-button:focus-visible,
+.admin-secondary-button:focus-visible,
+.admin-home-button:focus-visible,
+.cad-usuarios-function-option:focus-visible,
+.cad-usuarios-calendar-day:focus-visible,
+.cad-usuarios-calendar-nav:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 3px;
+}
+
+.cad-escalas-remove {
+	border-color: rgba(240, 137, 137, 0.4);
+	border-radius: 0.6rem;
+	background: rgba(70, 24, 24, 0.4);
+	color: var(--danger);
+}
+
+.cad-escalas-remove:hover {
+	background: rgba(111, 38, 38, 0.55);
+}
+
+.admin-message,
+.cad-escalas-user-panel,
+.cad-funcoes-dialog {
+	border-radius: 0.8rem;
+}
+
+.admin-message--error {
+	border-left-color: #ef8585;
+	background: rgba(100, 34, 34, 0.34);
+	color: var(--danger);
+}
+
+.admin-message--success {
+	border-left-color: #8ed8a1;
+	background: rgba(33, 91, 52, 0.3);
+	color: var(--success);
+}
+
+.cad-usuarios-error,
+.cad-funcoes-error,
+.cad-escalas-error {
+	color: var(--danger);
+}
+
+.cad-escalas-success {
+	color: var(--success);
+}
+
+.cad-usuarios-overlay,
+.cad-funcoes-overlay {
+	background: rgba(0, 0, 0, 0.76);
+	backdrop-filter: blur(6px);
+}
+
+.cad-usuarios-dialog,
+.cad-usuarios-calendar-dialog,
+.cad-funcoes-dialog {
+	border: 1px solid var(--border);
+	border-radius: 1rem;
+	background: var(--surface);
+	color: var(--text);
+	box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+}
+
+.cad-usuarios-dialog__header {
+	border-color: var(--border);
+}
+
+.cad-usuarios-dialog__header p {
+	color: #a8d982;
+}
+
+.cad-usuarios-dialog__header h2,
+.cad-usuarios-calendar-month h3 {
+	color: var(--text);
+}
+
+.cad-usuarios-dialog__close,
+.cad-usuarios-calendar-nav,
+.cad-usuarios-calendar-day {
+	border: 1px solid var(--border);
+	border-radius: 0.55rem;
+	background: var(--surface-raised);
+	color: var(--text);
+}
+
+.cad-usuarios-calendar-weekday {
+	color: var(--muted);
+}
+
+.cad-usuarios-calendar-day--selected {
+	border-color: transparent;
+	background: var(--accent);
+	color: #071a13;
+}
+
+.cad-usuarios-calendar-selection {
+	border-left-color: var(--accent);
+	border-radius: 0.5rem;
+	background: rgba(186, 240, 141, 0.1);
+	color: var(--text);
+}
+
+.cad-escalas-overlay {
+	background: rgba(2, 8, 6, 0.82);
+	color: var(--text);
+	backdrop-filter: blur(6px);
+}
+
+.ia-plano {
+	border: 1px solid var(--border);
+	border-left: 3px solid var(--accent);
+	border-radius: 0.85rem;
+	background: var(--surface);
+	color: var(--text);
+}
+
+.ia-plano-topo {
+	border-bottom-color: var(--border);
+}
+
+.ia-plano-status,
+.ia-plano-funcao {
+	color: var(--muted);
+}
+
+.ia-plano-usuario-campo {
+	border: 1px solid var(--border);
+	border-radius: 0.6rem;
+	background: var(--surface-raised);
+	color: var(--text);
+}
+
+.ia-plano-usuario-campo:focus-visible {
+	outline-color: var(--accent);
+}
+
+.ia-plano-opcoes {
+	border: 1px solid var(--border);
+	border-radius: 0.7rem;
+	background: var(--surface);
+	box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+}
+
+@media (max-width: 600px) {
+	.cons-usuarios-actions,
+	.cons-funcoes-actions,
+	.cad-escalas-actions,
+	.ia-acoes-rodape {
+		padding-right: 1rem;
+		padding-left: 1rem;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.cons-usuarios-action,
+	.cons-funcoes-action,
+	.cad-usuarios-action,
+	.cad-funcoes-action,
+	.cad-escalas-button,
+	.admin-primary-button,
+	.admin-secondary-button,
+	.admin-home-button {
+		transition: none;
+	}
+}
