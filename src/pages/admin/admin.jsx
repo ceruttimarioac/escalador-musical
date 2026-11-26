@@ -41,7 +41,7 @@ function Admin() {
       setError('')
       try {
         const query = new URLSearchParams({ q: search.trim(), status, data: date })
-        const response = await fetch(`http://${APIGERENCIADOR}/admin/empresas?${query}`, {
+        const response = await fetch(`${APIGERENCIADOR}/admin/empresas?${query}`, {
           headers: { Authorization: `Bearer ${token}` }
         })
         const data = await response.json()
@@ -76,7 +76,7 @@ function Admin() {
     setNotice('')
     try {
       const response = await fetch(
-        `http://${APIGERENCIADOR}/admin/empresas/${company.emp_id}/liberacao`,
+        `${APIGERENCIADOR}/admin/empresas/${company.emp_id}/liberacao`,
         {
           method: 'PUT',
           headers: {
@@ -108,7 +108,7 @@ function Admin() {
     setError('')
     setNotice('')
     try {
-      const response = await fetch(`http://${APIGERENCIADOR}/admin/usuarios/${user.user_cod}/adm`, {
+      const response = await fetch(`${APIGERENCIADOR}/admin/usuarios/${user.user_cod}/adm`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',

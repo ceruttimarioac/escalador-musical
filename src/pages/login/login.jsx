@@ -23,7 +23,7 @@ function Login() {
     try {
       const encryptedPassword = await encryptPassword(password)
       // Envia a requisição de login para o servidor
-      const response = await fetch('http://' + APIGERENCIADOR + '/login', {
+      const response = await fetch(APIGERENCIADOR + '/login', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
@@ -75,7 +75,7 @@ function Login() {
 
     setSendingReset(true)
     try {
-      const response = await fetch(`http://${APIGERENCIADOR}/recuperar-senha`, {
+      const response = await fetch(`${APIGERENCIADOR}/recuperar-senha`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: normalizedEmail })

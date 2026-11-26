@@ -29,7 +29,7 @@ function CadFuncoes({ embedded = false, onCreated, onCancel }) {
       }
 
       try {
-        const response = await fetch(`http://${APIGERENCIADOR}/consultafuncoes/${encodeURIComponent(funcCod)}`, {
+        const response = await fetch(`${APIGERENCIADOR}/consultafuncoes/${encodeURIComponent(funcCod)}`, {
           headers: { Authorization: `Bearer ${token}` },
           signal: controller.signal
         })
@@ -73,8 +73,8 @@ function CadFuncoes({ embedded = false, onCreated, onCancel }) {
     try {
       const response = await fetch(
         editing
-          ? `http://${APIGERENCIADOR}/consultafuncoes/${encodeURIComponent(funcCod)}`
-          : `http://${APIGERENCIADOR}/cadastrarfuncao`,
+          ? `${APIGERENCIADOR}/consultafuncoes/${encodeURIComponent(funcCod)}`
+          : `${APIGERENCIADOR}/cadastrarfuncao`,
         {
         method: editing ? 'PUT' : 'POST',
         headers: {

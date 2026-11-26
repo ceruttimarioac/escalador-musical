@@ -65,7 +65,7 @@ function CadUsuarios() {
 
     try {
       const response = await fetch(
-        `http://${APIGERENCIADOR}/consultausuario/${encodeURIComponent(userCod)}`,
+        `${APIGERENCIADOR}/consultausuario/${encodeURIComponent(userCod)}`,
         { headers: { Authorization: `Bearer ${token}` } },
       )
       const data = await response.json()
@@ -98,7 +98,7 @@ function CadUsuarios() {
     setErroFuncoes('')
     try {
       const query = new URLSearchParams({ q: pesquisa })
-      const response = await fetch(`http://${APIGERENCIADOR}/consultafuncoes?${query}`, {
+      const response = await fetch(`${APIGERENCIADOR}/consultafuncoes?${query}`, {
         headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
       })
       const data = await response.json()
@@ -137,8 +137,8 @@ function CadUsuarios() {
       const encryptedPassword = hasCodigo ? undefined : await encryptPassword(password)
       const response = await fetch(
         hasCodigo
-          ? `http://${APIGERENCIADOR}/consultausuario/${encodeURIComponent(codigo)}`
-          : `http://${APIGERENCIADOR}/cadastrarusuario`,
+          ? `${APIGERENCIADOR}/consultausuario/${encodeURIComponent(codigo)}`
+          : `${APIGERENCIADOR}/cadastrarusuario`,
         {
         method: hasCodigo ? 'PUT' : 'POST',
         headers: {
@@ -179,7 +179,7 @@ function CadUsuarios() {
     setSendingReset(true)
     try {
       const response = await fetch(
-        `http://${APIGERENCIADOR}/consultausuario/${encodeURIComponent(userCod)}/redefinirsenha`,
+        `${APIGERENCIADOR}/consultausuario/${encodeURIComponent(userCod)}/redefinirsenha`,
         {
           method: 'POST',
           headers: { Authorization: `Bearer ${token}` }

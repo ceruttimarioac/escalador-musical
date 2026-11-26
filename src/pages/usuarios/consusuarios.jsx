@@ -33,7 +33,7 @@ function ConsUsuarios() {
 
     try {
       const response = await fetch(
-        `http://${APIGERENCIADOR}/consultausuario?q=${encodeURIComponent(valor)}`,
+        `${APIGERENCIADOR}/consultausuario?q=${encodeURIComponent(valor)}`,
         {
           headers: { Authorization: `Bearer ${token}` },
           signal: controller.signal,

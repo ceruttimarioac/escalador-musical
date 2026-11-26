@@ -31,7 +31,7 @@ function CadAvisos() {
 
       try {
         const response = await fetch(
-          `http://${APIGERENCIADOR}/avisos/${encodeURIComponent(avisoId)}`,
+          `${APIGERENCIADOR}/avisos/${encodeURIComponent(avisoId)}`,
           {
             headers: { Authorization: `Bearer ${token}` },
             signal: controller.signal
@@ -77,8 +77,8 @@ function CadAvisos() {
     try {
       const response = await fetch(
         editing
-          ? `http://${APIGERENCIADOR}/avisos/${encodeURIComponent(avisoId)}`
-          : `http://${APIGERENCIADOR}/avisos`,
+          ? `${APIGERENCIADOR}/avisos/${encodeURIComponent(avisoId)}`
+          : `${APIGERENCIADOR}/avisos`,
         {
           method: editing ? 'PUT' : 'POST',
           headers: {

@@ -31,7 +31,7 @@ function ConsFuncoes() {
 
     try {
       const query = new URLSearchParams({ q: value })
-      const response = await fetch(`http://${APIGERENCIADOR}/consultafuncoes?${query}`, {
+      const response = await fetch(`${APIGERENCIADOR}/consultafuncoes?${query}`, {
         headers: { Authorization: `Bearer ${token}` },
         signal: controller.signal
       })

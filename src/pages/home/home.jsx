@@ -19,7 +19,7 @@ function Home() {
     }
 
     let active = true
-    fetch(`http://${APIGERENCIADOR}/resumo-home`, {
+    fetch(`${APIGERENCIADOR}/resumo-home`, {
       headers: { Authorization: `Bearer ${token}` }
     })
       .then(async (response) => {

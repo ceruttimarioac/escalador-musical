@@ -49,7 +49,7 @@ function GerarEscalasIA() {
 
             try {
                 const response = await fetch(
-                    `http://${APIGERENCIADOR}/consultafuncoes?q=`,
+                    `${APIGERENCIADOR}/consultafuncoes?q=`,
                     {
                         headers: {
                             Authorization: `Bearer ${token}`
@@ -98,7 +98,7 @@ function GerarEscalasIA() {
 
             try {
                 const response = await fetch(
-                    `http://${APIGERENCIADOR}/consultarescala/${codigoEscalaSelecionada}`,
+                    `${APIGERENCIADOR}/consultarescala/${codigoEscalaSelecionada}`,
                     {
                         headers: { Authorization: 'Bearer ' + token },
                         signal: controller.signal
@@ -265,7 +265,7 @@ function GerarEscalasIA() {
             })
 
             const response = await fetch(
-                `http://${APIGERENCIADOR}/consultarusuariosdisponiveis?${parametros}`,
+                `${APIGERENCIADOR}/consultarusuariosdisponiveis?${parametros}`,
                 {
                     headers: {
                         Authorization: `Bearer ${token}`
@@ -395,7 +395,7 @@ function GerarEscalasIA() {
         setGerandoIA(true)
         setSelecaoAberta(null)
         try {
-            const response = await fetch(`http://${APIGERENCIADOR}/geraescalaia`, {
+            const response = await fetch(`${APIGERENCIADOR}/geraescalaia`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -525,7 +525,7 @@ function GerarEscalasIA() {
                 let response
                 try {
                     response = await fetch(
-                        `http://${APIGERENCIADOR}/atualizaescalas/${codigoEscalaSelecionada}`,
+                        `${APIGERENCIADOR}/atualizaescalas/${codigoEscalaSelecionada}`,
                         {
                             method: 'PUT',
                             headers: {
@@ -575,7 +575,7 @@ function GerarEscalasIA() {
             for (const escala of pendentes) {
                 let response
                 try {
-                    response = await fetch(`http://${APIGERENCIADOR}/inseriescalas`, {
+                    response = await fetch(`${APIGERENCIADOR}/inseriescalas`, {
                         method: 'POST',
                         headers: {
                             'Content-Type': 'application/json',

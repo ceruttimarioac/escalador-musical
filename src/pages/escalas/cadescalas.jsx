@@ -66,7 +66,7 @@ function CadEscalas() {
       }
       try {
         const response = await fetch(
-          `http://${APIGERENCIADOR}/consultafuncoes?q=`,
+          `${APIGERENCIADOR}/consultafuncoes?q=`,
           {
             headers: {
               Authorization: `Bearer ${token}`
@@ -119,7 +119,7 @@ function CadEscalas() {
         }
 
         const response = await fetch(
-          `http://${APIGERENCIADOR}/consultarescala/${numero}`,
+          `${APIGERENCIADOR}/consultarescala/${numero}`,
           {
             headers: { Authorization: `Bearer ${token}` },
             signal: controller.signal
@@ -229,7 +229,7 @@ function CadEscalas() {
         data
       })
       const response = await fetch(
-        `http://${APIGERENCIADOR}/consultarusuariosdisponiveis?${parametros}`,
+        `${APIGERENCIADOR}/consultarusuariosdisponiveis?${parametros}`,
         {
           headers: {
             Authorization: `Bearer ${token}`
@@ -361,8 +361,8 @@ function CadEscalas() {
     setSalvando(true)
     try {
       const endpoint = atualizando
-        ? `http://${APIGERENCIADOR}/atualizaescalas/${codigoCarregado}`
-        : `http://${APIGERENCIADOR}/inseriescalas`
+        ? `${APIGERENCIADOR}/atualizaescalas/${codigoCarregado}`
+        : `${APIGERENCIADOR}/inseriescalas`
       const response = await fetch(endpoint, {
         method: atualizando ? 'PUT' : 'POST',
         headers: {

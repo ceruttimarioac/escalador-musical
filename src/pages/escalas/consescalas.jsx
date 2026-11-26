@@ -32,7 +32,7 @@ function ConsEscalas() {
 
     try {
       const response = await fetch(
-        `http://${APIGERENCIADOR}/consultaescalas?q=${encodeURIComponent(valor)}`,
+        `${APIGERENCIADOR}/consultaescalas?q=${encodeURIComponent(valor)}`,
         {
           headers: { Authorization: `Bearer ${token}` },
           signal: controller.signal,
