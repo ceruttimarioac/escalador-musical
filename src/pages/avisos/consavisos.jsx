@@ -32,7 +32,7 @@ function ConsAvisos() {
 
     try {
       const query = new URLSearchParams({ q: valor })
-      const response = await fetch(`http://${APIGERENCIADOR}/avisos?${query}`, {
+      const response = await fetch(`${APIGERENCIADOR}/avisos?${query}`, {
         headers: { Authorization: `Bearer ${token}` },
         signal: controller.signal
       })

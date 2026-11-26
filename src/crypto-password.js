@@ -17,7 +17,7 @@ function pemToArrayBuffer(pem) {
 
 async function getPublicKey() {
   if (!publicKeyPromise) {
-    publicKeyPromise = fetch(`http://${APIGERENCIADOR}/chave-publica`)
+    publicKeyPromise = fetch(`${APIGERENCIADOR}/chave-publica`)
       .then(async (response) => {
         const data = await response.json()
         if (!response.ok || typeof data.publicKey !== 'string') {

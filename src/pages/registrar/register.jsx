@@ -39,7 +39,7 @@ function Registrar() {
 
     try {
       const encryptedPassword = await encryptPassword(password)
-      const response = await fetch(`http://${APIGERENCIADOR}/registrar`, {
+      const response = await fetch(`${APIGERENCIADOR}/registrar`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
