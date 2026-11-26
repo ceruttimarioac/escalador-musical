@@ -611,6 +611,103 @@ app.get('/consultafuncoes', async (request, reply) => {
   }
 })
 
+app.get('/consultatemplates', async (request, reply) => {
+  try {
+    const userId = await obterUidAutenticado(request, reply)
+    if (!userId) return respostaAutenticacao(request)
+
+    const query = new URLSearchParams({ userId })
+    const { response, data } = await consultarRegistrador(`/consultatemplates?${query}`)
+    reply.code(response.status)
+    return data
+  } catch {
+    reply.code(503)
+    return { success: false, message: 'Não foi possível consultar os modelos de escala' }
+  }
+})
+
+app.get('/consultatemplates/:temCod', async (request, reply) => {
+  try {
+    const userId = await obterUidAutenticado(request, reply)
+    if (!userId) return respostaAutenticacao(request)
+
+    const temCod = Number(request.params.temCod)
+    if (!Number.isSafeInteger(temCod) || temCod < 1) {
+      reply.code(400)
+      return { success: false, message: 'Código de modelo inválido' }
+    }
+
+    const query = new URLSearchParams({ userId })
+    const { response, data } = await consultarRegistrador(
+      `/consultatemplates/${temCod}?${query}`
+    )
+    reply.code(response.status)
+    return data
+  } catch {
+    reply.code(503)
+    return { success: false, message: 'Não foi possível consultar o modelo de escala' }
+  }
+})
+
+app.post('/cadastrartemplate', async (request, reply) => {
+  try {
+    const userId = await obterUidAutenticado(request, reply)
+    if (!userId) return respostaAutenticacao(request)
+
+    const temDesc = String(request.body?.tem_desc || '').trim()
+    const { funcoes } = request.body || {}
+    if (!temDesc || temDesc.length > 120 ||
+        !Array.isArray(funcoes) || funcoes.length < 1 || funcoes.length > 30 ||
+        funcoes.some((funcCod) => !Number.isSafeInteger(funcCod) || funcCod < 1)) {
+      reply.code(400)
+      return { success: false, message: 'Informe descrição e de 1 a 30 funções válidas para o modelo' }
+    }
+
+    const { response, data } = await consultarRegistrador('/cadastrartemplate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId, tem_desc: temDesc, funcoes })
+    })
+    reply.code(response.status)
+    return data
+  } catch {
+    reply.code(503)
+    return { success: false, message: 'Não foi possível cadastrar o modelo de escala' }
+  }
+})
+
+app.put('/atualizatemplate/:temCod', async (request, reply) => {
+  try {
+    const userId = await obterUidAutenticado(request, reply)
+    if (!userId) return respostaAutenticacao(request)
+
+    const temCod = Number(request.params.temCod)
+    const temDesc = String(request.body?.tem_desc || '').trim()
+    const { funcoes } = request.body || {}
+    if (!Number.isSafeInteger(temCod) || temCod < 1 ||
+        !temDesc || temDesc.length > 120 ||
+        !Array.isArray(funcoes) || funcoes.length < 1 || funcoes.length > 30 ||
+        funcoes.some((funcCod) => !Number.isSafeInteger(funcCod) || funcCod < 1)) {
+      reply.code(400)
+      return { success: false, message: 'Informe código, descrição e de 1 a 30 funções válidas para o modelo' }
+    }
+
+    const { response, data } = await consultarRegistrador(
+      `/atualizatemplate/${temCod}`,
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId, tem_desc: temDesc, funcoes })
+      }
+    )
+    reply.code(response.status)
+    return data
+  } catch {
+    reply.code(503)
+    return { success: false, message: 'Não foi possível atualizar o modelo de escala' }
+  }
+})
+
 app.get('/consultafuncoes/:funcCod', async (request, reply) => {
   try {
     const userId = await obterUidAutenticado(request, reply)

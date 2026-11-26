@@ -207,6 +207,18 @@ function Home() {
             </span>
             <span className="home-option__arrow" aria-hidden="true">&#8594;</span>
           </Link>
+          <Link className="home-option" to="/ConsTemplates">
+            <span className="home-option__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5" />
+              </svg>
+            </span>
+            <span className="home-option__copy">
+              <strong>Modelos de escala</strong>
+              <small>Consulta e cadastro de modelos</small>
+            </span>
+            <span className="home-option__arrow" aria-hidden="true">&#8594;</span>
+          </Link>
           {isAdmin && (
             <Link className="home-option" to="/Admin">
               <span className="home-option__icon" aria-hidden="true">

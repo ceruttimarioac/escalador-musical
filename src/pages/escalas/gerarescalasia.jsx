@@ -21,6 +21,9 @@ function GerarEscalasIA() {
     const [periodo, setPeriodo] = useState('M')
     const [funcaoSelecionada, setFuncaoSelecionada] = useState('')
     const [funcoesSelecionadas, setFuncoesSelecionadas] = useState([])
+    const [templates, setTemplates] = useState([])
+    const [carregandoTemplates, setCarregandoTemplates] = useState(true)
+    const [erroTemplates, setErroTemplates] = useState('')
     const [escalas, setEscalas] = useState([])
     const [selecaoAberta, setSelecaoAberta] = useState(null)
     const [usuariosDisponiveis, setUsuariosDisponiveis] = useState([])
@@ -81,6 +84,47 @@ function GerarEscalasIA() {
 
         carregarFuncoes()
 
+        return () => controller.abort()
+    }, [navigate])
+
+    useEffect(() => {
+        const controller = new AbortController()
+
+        async function carregarTemplates() {
+            const token = localStorage.getItem('token')
+            if (!token) {
+                navigate('/Login')
+                return
+            }
+
+            try {
+                const response = await fetch(
+                    `http://${APIGERENCIADOR}/consultatemplates`,
+                    {
+                        headers: { Authorization: `Bearer ${token}` },
+                        signal: controller.signal
+                    }
+                )
+
+                if (response.status === 401) {
+                    navigate('/Login')
+                    return
+                }
+
+                const resultado = await response.json()
+                if (!response.ok || !Array.isArray(resultado.templates)) {
+                    throw new Error(resultado.message || 'Erro ao carregar modelos de escala.')
+                }
+
+                setTemplates(resultado.templates)
+            } catch (error) {
+                if (error.name !== 'AbortError') setErroTemplates(error.message)
+            } finally {
+                if (!controller.signal.aborted) setCarregandoTemplates(false)
+            }
+        }
+
+        carregarTemplates()
         return () => controller.abort()
     }, [navigate])
 
@@ -196,6 +240,27 @@ function GerarEscalasIA() {
                 func_cod: funcao.func_cod,
                 func_desc: funcao.func_desc
             }
+        ])
+    }
+
+    function adicionarTemplate(codigoTemplate) {
+        const template = templates.find(
+            (item) => String(item.tem_cod) === codigoTemplate
+        )
+        if (!template) return
+
+        if (funcoesSelecionadas.length + template.funcoes.length > 30) {
+            window.alert('O modelo ultrapassa o limite de 30 funções por escala.')
+            return
+        }
+
+        setFuncoesSelecionadas((anteriores) => [
+            ...anteriores,
+            ...template.funcoes.map((funcao) => ({
+                id: crypto.randomUUID(),
+                func_cod: funcao.func_cod,
+                func_desc: funcao.func_desc
+            }))
         ])
     }
 
@@ -330,6 +395,34 @@ function GerarEscalasIA() {
         setSelecaoAberta(null)
         setUsuariosDisponiveis([])
         setErroUsuarios('')
+    }
+
+    function limparColaborador(escalaId, funcaoId) {
+        if (gerandoIA || salvando || salvas.includes(escalaId)) return
+        setMensagemIA('')
+        setSelecaoAberta(null)
+        setUsuariosDisponiveis([])
+        setErroUsuarios('')
+        setEscalas((anteriores) =>
+            anteriores.map((escala) =>
+                escala.id === escalaId
+                    ? {
+                        ...escala,
+                        funcoes: escala.funcoes.map((funcao) =>
+                            funcao.id === funcaoId
+                                ? {
+                                    ...funcao,
+                                    user_cod: null,
+                                    user_nome: '',
+                                    cod_user_func: null,
+                                    origem: null
+                                }
+                                : funcao
+                        )
+                    }
+                    : escala
+            )
+        )
     }
 
     function removerEscala(id) {
@@ -730,6 +823,38 @@ function GerarEscalasIA() {
                         </div>
                     </div>
 
+                    {!editandoEscala && (
+                        <div className="cad-escalas-field">
+                            <label htmlFor="ia-template">Templates</label>
+                            <select
+                                id="ia-template"
+                                value=""
+                                onChange={(event) => adicionarTemplate(event.target.value)}
+                                disabled={carregandoTemplates || !!erroTemplates ||
+                                    gerandoIA || salvando || templates.length === 0}
+                            >
+                                <option value="">
+                                    {carregandoTemplates
+                                        ? 'Carregando modelos...'
+                                        : templates.length === 0
+                                            ? 'Nenhum modelo cadastrado'
+                                            : 'Selecione um modelo'}
+                                </option>
+                                {templates.map((template) => (
+                                    <option key={template.tem_cod} value={template.tem_cod}>
+                                        {template.tem_desc} ({template.funcoes.length} funções)
+                                    </option>
+                                ))}
+                            </select>
+                            {!erroTemplates && templates.length > 0 && (
+                                <span>Ao escolher um modelo, suas vagas são adicionadas à lista.</span>
+                            )}
+                            {erroTemplates && (
+                                <p className="cad-escalas-error" role="alert">{erroTemplates}</p>
+                            )}
+                        </div>
+                    )}
+
                     <div className="cad-escalas-function-selector">
                         <select
                             value={funcaoSelecionada}
@@ -826,6 +951,16 @@ function GerarEscalasIA() {
                                         <span>{funcao.user_nome || 'Selecionar usuário'}</span>
                                         <span aria-hidden="true">⌄</span>
                                     </button>
+                                    {funcao.user_cod != null && (
+                                        <button
+                                            type="button"
+                                            className="cad-escalas-remove ia-plano-limpar"
+                                            onClick={() => limparColaborador(escala.id, funcao.id)}
+                                            disabled={gerandoIA || salvando || salvas.includes(escala.id)}
+                                        >
+                                            Remover colaborador
+                                        </button>
+                                    )}
                                     {selecaoAberta === funcao.id && (
                                         <div className="cad-escalas-user-panel ia-plano-opcoes">
                                             <h4>Colaboradores disponíveis</h4>

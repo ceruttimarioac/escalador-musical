@@ -12,6 +12,8 @@ import ConsUsuarios from './pages/usuarios/consusuarios.jsx'
 import CadUsuarios from './pages/usuarios/cadusuarios.jsx'
 import CadFuncoes from './pages/funcoes/cadfuncoes.jsx'
 import ConsFuncoes from './pages/funcoes/consfuncoes.jsx'
+import ConsTemplates from './pages/templates/constemplates.jsx'
+import CadTemplates from './pages/templates/cadtemplates.jsx'
 import Admin from './pages/admin/admin.jsx'
 import ConsAvisos from './pages/avisos/consavisos.jsx'
 import CadAvisos from './pages/avisos/cadavisos.jsx'
@@ -37,6 +39,9 @@ createRoot(document.getElementById('root')).render(
         <Route path="/CadFuncoes" element={<CadFuncoes />} />
         <Route path="/CadFuncoes/:funcCod" element={<CadFuncoes />} />
         <Route path="/ConsFuncoes" element={<ConsFuncoes />} />
+        <Route path="/ConsTemplates" element={<ConsTemplates />} />
+        <Route path="/CadTemplates" element={<CadTemplates />} />
+        <Route path="/CadTemplates/:temCod" element={<CadTemplates />} />
         <Route path="/Escalas" element={<ConsEscalas />} />
         <Route path="/Usuarios" element={<ConsUsuarios />} />
       </Routes>

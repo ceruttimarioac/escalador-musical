@@ -89,13 +89,15 @@ docker volume rm gerenciador-escalas_postgres_data
 docker compose up -d postgres
 ```
 
-Os scripts `database/init/001_schema.sql`, `database/init/002_admin_seed.sql` e `database/init/003_usuario_ativo.sql` serão executados novamente na criação do volume vazio. Para um banco existente, aplique a migração uma vez sem remover o volume:
+O arquivo `database/init/001_schema.sql` reúne o esquema, índices, ajustes compatíveis com bancos existentes e o cadastro inicial. Ele é executado automaticamente quando o volume é criado. Para aplicá-lo manualmente em um banco existente:
 
 ```powershell
-docker compose exec -T postgres psql -U escalas -d escalador_musical -f /docker-entrypoint-initdb.d/003_usuario_ativo.sql
+docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U escalas -d escalador_musical -f /docker-entrypoint-initdb.d/001_schema.sql
 ```
 
-A migração adiciona a flag `ATIVO` e mantém os usuários atuais ativos. Não é necessário remover o volume para iniciar ou parar normalmente o banco.
+A tabela `TEMPLATE` agrupa as vagas por `TEM_COD`; cada linha representa uma vaga, então repetir `FUNC_COD` define mais de uma vaga daquela função. A descrição é compartilhada pelas vagas do modelo. Não é necessário remover o volume para iniciar ou parar normalmente o banco.
+
+Os modelos podem ser consultados, cadastrados e alterados pela opção **Modelos de escala** na tela inicial. O código do modelo é gerado automaticamente.
 
 ### Contas, cadastro e validade de acesso
 

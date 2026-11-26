@@ -1,0 +1,246 @@
+.cad-templates-page {
+  width: min(100%, 64rem);
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 2rem 2rem 7rem;
+  color: var(--text);
+}
+
+.cad-templates-header {
+  margin-bottom: 1.5rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.cad-templates-header p {
+  margin: 0 0 0.35rem;
+  color: #a8d982;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.cad-templates-header h1 {
+  margin: 0;
+  color: var(--text);
+  font-size: 1.75rem;
+}
+
+.cad-templates-description {
+  color: var(--muted);
+}
+
+.cad-templates-form,
+.cad-templates-field {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.cad-templates-field {
+  flex: 1;
+}
+
+.cad-templates-field label {
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.cad-templates-field input,
+.cad-templates-field select {
+  width: 100%;
+  min-height: 2.9rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+}
+
+.cad-templates-field input:focus,
+.cad-templates-field select:focus {
+  border-color: var(--border-strong);
+  outline: 2px solid rgba(186, 240, 141, 0.13);
+}
+
+.cad-templates-field input::placeholder {
+  color: rgba(190, 207, 198, 0.5);
+}
+
+.cad-templates-selector {
+  display: flex;
+  align-items: end;
+  gap: 1rem;
+}
+
+.cad-templates-add,
+.cad-templates-action {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 2.8rem;
+  padding: 0.65rem 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 0.7rem;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 160ms ease, border-color 160ms ease, background 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.cad-templates-add,
+.cad-templates-action--confirm {
+  border-color: transparent;
+  background: linear-gradient(135deg, #c4f090 0%, #a9e76d 100%);
+  color: #071a13;
+}
+
+.cad-templates-add:hover:not(:disabled),
+.cad-templates-action--confirm:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: var(--border-strong);
+  box-shadow: 0 8px 20px rgba(169, 229, 107, 0.16);
+}
+
+.cad-templates-add:disabled,
+.cad-templates-action:disabled,
+.cad-templates-remove:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.cad-templates-list-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 0.75rem;
+  color: var(--text);
+}
+
+.cad-templates-list-header h2 {
+  font-size: 1.1rem;
+}
+
+.cad-templates-list-header span {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.cad-templates-list {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.cad-templates-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-height: 3.5rem;
+  padding: 0.7rem 1rem;
+  border: 1px solid var(--border);
+  border-left: 3px solid rgba(186, 240, 141, 0.55);
+  border-radius: 0.75rem;
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+.cad-templates-number {
+  min-width: 2rem;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.cad-templates-function {
+  flex: 1;
+  color: var(--text);
+}
+
+.cad-templates-remove {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid rgba(240, 137, 137, 0.4);
+  border-radius: 0.6rem;
+  background: rgba(70, 24, 24, 0.4);
+  color: var(--danger);
+  font: inherit;
+  cursor: pointer;
+}
+
+.cad-templates-remove:hover:not(:disabled) {
+  background: rgba(111, 38, 38, 0.55);
+}
+
+.cad-templates-empty {
+  padding: 1rem;
+  border: 1px dashed var(--border);
+  border-radius: 0.75rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+.cad-templates-error {
+  margin: 0;
+  color: var(--danger);
+}
+
+.cad-templates-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 0.5rem;
+}
+
+.cad-templates-action {
+  min-width: 8rem;
+}
+
+.cad-templates-action--back {
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+.cad-templates-action--back:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+}
+
+.cad-templates-action:focus-visible,
+.cad-templates-add:focus-visible,
+.cad-templates-remove:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+@media (max-width: 520px) {
+  .cad-templates-page {
+    padding: 1.25rem 1.25rem 6.5rem;
+  }
+
+  .cad-templates-header h1 {
+    font-size: 1.4rem;
+  }
+
+  .cad-templates-selector {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .cad-templates-actions {
+    gap: 0.65rem;
+  }
+
+  .cad-templates-action {
+    min-width: 0;
+    flex: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cad-templates-add,
+  .cad-templates-action {
+    transition: none;
+  }
+}

@@ -606,6 +606,7 @@
 .ia-plano-linha { margin-bottom: 10px; }
 .ia-plano-linha > .cad-escalas-remove { justify-self: start; }
 .ia-plano-usuario { position: relative; min-width: 0; }
+.ia-plano-limpar { margin-top: 5px; }
 .ia-plano-usuario-campo { width: 100%; min-height: 42px; padding: 8px 11px; display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; border: 1px solid #bdbdbd; border-radius: 7px; background: #fff; color: #222; cursor: pointer; font: inherit; }
 .ia-plano-usuario-campo > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ia-plano-usuario-campo:focus-visible { outline: 2px solid #a56d12; outline-offset: 2px; }

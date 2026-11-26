@@ -472,6 +472,240 @@ app.get('/consultafuncoes', async (request, reply) => {
   }
 })
 
+app.get('/consultatemplates', async (request, reply) => {
+  const userId = String(request.query.userId || '')
+  if (!userId) {
+    reply.code(400)
+    return { success: false, message: 'Identificador do usuário não informado' }
+  }
+
+  try {
+    const { rows } = await pool.query(
+      `SELECT T.TEM_COD, T.TEM_DESC, T.FUNC_COD, F.FUNC_DESC
+       FROM TEMPLATE T
+       JOIN FUNCAO F ON F.FUNC_COD = T.FUNC_COD AND F.EMP_ID = T.EMP_ID
+       WHERE T.EMP_ID = (
+         SELECT EMP_ID FROM USUARIO WHERE USER_FIREBASE_UID = $1 LIMIT 1
+       )
+       ORDER BY T.TEM_COD, F.FUNC_DESC, T.ID`,
+      [userId]
+    )
+
+    const templates = new Map()
+    for (const row of rows) {
+      const key = String(row.tem_cod)
+      if (!templates.has(key)) {
+        templates.set(key, {
+          tem_cod: row.tem_cod,
+          tem_desc: row.tem_desc,
+          funcoes: []
+        })
+      }
+      templates.get(key).funcoes.push({
+        func_cod: row.func_cod,
+        func_desc: row.func_desc
+      })
+    }
+
+    return { success: true, templates: [...templates.values()] }
+  } catch (error) {
+    console.error('Erro ao consultar modelos de escala:', error)
+    reply.code(503)
+    return { success: false, message: 'Não foi possível consultar os modelos de escala' }
+  }
+})
+
+app.get('/consultatemplates/:temCod', async (request, reply) => {
+  const userId = String(request.query.userId || '')
+  const temCod = Number(request.params.temCod)
+  if (!userId || !Number.isSafeInteger(temCod) || temCod < 1) {
+    reply.code(400)
+    return { success: false, message: 'Identificador do usuário e código do modelo são obrigatórios' }
+  }
+
+  try {
+    const { rows } = await pool.query(
+      `SELECT T.TEM_COD, T.TEM_DESC, T.FUNC_COD, F.FUNC_DESC
+       FROM TEMPLATE T
+       JOIN FUNCAO F ON F.FUNC_COD = T.FUNC_COD AND F.EMP_ID = T.EMP_ID
+       JOIN USUARIO U ON U.EMP_ID = T.EMP_ID AND U.USER_FIREBASE_UID = $1
+       WHERE T.TEM_COD = $2
+       ORDER BY T.ID`,
+      [userId, temCod]
+    )
+    if (!rows.length) {
+      reply.code(404)
+      return { success: false, message: 'Modelo não encontrado nesta empresa' }
+    }
+
+    return {
+      success: true,
+      template: {
+        tem_cod: rows[0].tem_cod,
+        tem_desc: rows[0].tem_desc,
+        funcoes: rows.map((row) => ({
+          func_cod: row.func_cod,
+          func_desc: row.func_desc
+        }))
+      }
+    }
+  } catch (error) {
+    console.error('Erro ao consultar modelo de escala:', error)
+    reply.code(503)
+    return { success: false, message: 'Não foi possível consultar o modelo de escala' }
+  }
+})
+
+async function persistirTemplate(userId, temCod, temDesc, funcCodigos, reply) {
+  let client
+  try {
+    client = await pool.connect()
+    await client.query('BEGIN')
+
+    const { rows: empresas } = await client.query(
+      `SELECT EMP_ID
+       FROM USUARIO
+       WHERE USER_FIREBASE_UID = $1
+       LIMIT 1`,
+      [userId]
+    )
+    if (!empresas.length) {
+      await client.query('ROLLBACK')
+      reply.code(404)
+      return { success: false, message: 'Usuário não vinculado a uma empresa' }
+    }
+
+    const empId = empresas[0].emp_id
+    await client.query(
+      'SELECT pg_advisory_xact_lock($1, hashtext($2))',
+      [empId, 'template']
+    )
+
+    if (temCod !== null) {
+      const { rows: existentes } = await client.query(
+        `SELECT 1 FROM TEMPLATE
+         WHERE EMP_ID = $1 AND TEM_COD = $2
+         LIMIT 1`,
+        [empId, temCod]
+      )
+      if (!existentes.length) {
+        await client.query('ROLLBACK')
+        reply.code(404)
+        return { success: false, message: 'Modelo não encontrado nesta empresa' }
+      }
+    }
+
+    const codigosUnicos = [...new Set(funcCodigos)]
+    const { rows: funcoesValidas } = await client.query(
+      `SELECT FUNC_COD
+       FROM FUNCAO
+       WHERE EMP_ID = $1 AND FUNC_COD = ANY($2::int[])`,
+      [empId, codigosUnicos]
+    )
+    if (funcoesValidas.length !== codigosUnicos.length) {
+      await client.query('ROLLBACK')
+      reply.code(400)
+      return { success: false, message: 'Uma ou mais funções não pertencem a esta empresa' }
+    }
+
+    let codigoTemplate = temCod
+    if (codigoTemplate === null) {
+      const { rows } = await client.query(
+        `SELECT COALESCE(MAX(TEM_COD), 0)::bigint + 1 AS TEM_COD
+         FROM TEMPLATE
+         WHERE EMP_ID = $1`,
+        [empId]
+      )
+      codigoTemplate = Number(rows[0].tem_cod)
+      if (!Number.isSafeInteger(codigoTemplate) || codigoTemplate < 1 ||
+          codigoTemplate > 2147483647) {
+        await client.query('ROLLBACK')
+        reply.code(409)
+        return { success: false, message: 'Não foi possível gerar outro código de modelo' }
+      }
+    } else {
+      await client.query(
+        'DELETE FROM TEMPLATE WHERE EMP_ID = $1 AND TEM_COD = $2',
+        [empId, codigoTemplate]
+      )
+    }
+
+    await client.query(
+      `INSERT INTO TEMPLATE (TEM_COD, TEM_DESC, FUNC_COD, EMP_ID)
+       SELECT $1, $2, codigo.FUNC_COD, $4
+       FROM UNNEST($3::int[]) AS codigo(FUNC_COD)`,
+      [codigoTemplate, temDesc, funcCodigos, empId]
+    )
+
+    const { rows } = await client.query(
+      `SELECT T.TEM_COD, T.TEM_DESC, T.FUNC_COD, F.FUNC_DESC
+       FROM TEMPLATE T
+       JOIN FUNCAO F ON F.FUNC_COD = T.FUNC_COD AND F.EMP_ID = T.EMP_ID
+       WHERE T.EMP_ID = $1 AND T.TEM_COD = $2
+       ORDER BY T.ID`,
+      [empId, codigoTemplate]
+    )
+
+    await client.query('COMMIT')
+    return {
+      success: true,
+      template: {
+        tem_cod: rows[0].tem_cod,
+        tem_desc: rows[0].tem_desc,
+        funcoes: rows.map((row) => ({
+          func_cod: row.func_cod,
+          func_desc: row.func_desc
+        }))
+      }
+    }
+  } catch (error) {
+    if (client) {
+      await client.query('ROLLBACK').catch((rollbackError) => {
+        console.error('Erro ao reverter gravação do modelo:', rollbackError)
+      })
+    }
+    console.error('Erro ao salvar modelo de escala:', error)
+    reply.code(503)
+    return { success: false, message: 'Não foi possível salvar o modelo de escala' }
+  } finally {
+    client?.release()
+  }
+}
+
+app.post('/cadastrartemplate', async (request, reply) => {
+  const userId = String(request.body?.userId || '')
+  const temDesc = String(request.body?.tem_desc || '').trim()
+  const { funcoes } = request.body || {}
+  if (!userId || !temDesc || temDesc.length > 120 ||
+      !Array.isArray(funcoes) || funcoes.length < 1 ||
+      funcoes.length > 30 ||
+      funcoes.some((funcCod) => !Number.isSafeInteger(funcCod) || funcCod < 1)) {
+    reply.code(400)
+    return { success: false, message: 'Informe descrição e de 1 a 30 funções válidas para o modelo' }
+  }
+
+  const resultado = await persistirTemplate(userId, null, temDesc, funcoes, reply)
+  if (resultado.success) reply.code(201)
+  return resultado
+})
+
+app.put('/atualizatemplate/:temCod', async (request, reply) => {
+  const userId = String(request.body?.userId || '')
+  const temCod = Number(request.params.temCod)
+  const temDesc = String(request.body?.tem_desc || '').trim()
+  const { funcoes } = request.body || {}
+  if (!userId || !Number.isSafeInteger(temCod) || temCod < 1 ||
+      !temDesc || temDesc.length > 120 ||
+      !Array.isArray(funcoes) || funcoes.length < 1 ||
+      funcoes.length > 30 ||
+      funcoes.some((funcCod) => !Number.isSafeInteger(funcCod) || funcCod < 1)) {
+    reply.code(400)
+    return { success: false, message: 'Informe usuário, código, descrição e de 1 a 30 funções válidas para o modelo' }
+  }
+
+  return persistirTemplate(userId, temCod, temDesc, funcoes, reply)
+})
+
 app.get('/consultafuncoes/:funcCod', async (request, reply) => {
   const userId = String(request.query.userId || '')
   const funcCod = Number(request.params.funcCod)
